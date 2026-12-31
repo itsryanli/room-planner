@@ -1,0 +1,42 @@
+{
+  "generic-48": {
+    "name": "Generic 48 inch, 3 blades",
+    "sweep": 120,
+    "blades": 3,
+    "airDelivery": 170,
+    "estimate": true,
+    "source": "Placeholder, not from a data sheet. Replace it with the numbers for your fan."
+  },
+  "panasonic-f-m14jhvbwh": {
+    "name": "Panasonic Bayu 56 inch, 5 blades (F-M14JHVBWH)",
+    "sweep": 140,
+    "blades": 5,
+    "airDelivery": 220,
+    "airVelocity": 164,
+    "source": "https://www.senq.com.my/product/panasonic-56-5-blade-bayu-dc-motor-ceiling-fan-psn-fm14jhvbwh/"
+  },
+  "panasonic-f-m15e2vbhh": {
+    "name": "Panasonic 60 inch, 5 blades (F-M15E2VBHH)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 225,
+    "airVelocity": 195,
+    "source": "https://www.panasonic.com/my/air-solutions/products/fan-ventilating-fan/ceiling-fan/f-m15e2.html"
+  },
+  "panasonic-f-m15ex": {
+    "name": "Panasonic 60 inch DC, 5 blades (F-M15EXVBKQH)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 245,
+    "airVelocity": 210,
+    "source": "https://www.panasonic.com/my/air-solutions/products/fan-ventilating-fan/ceiling-fan/f-m15ex.html"
+  },
+  "panasonic-f-m15gc": {
+    "name": "Panasonic 60 inch DC with LED, 5 blades (F-M15GCVBKSH)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 300,
+    "airVelocity": 160,
+    "source": "https://www.panasonic.com/my/air-solutions/products/fan-ventilating-fan/ceiling-fan/f-m15gc.html"
+  }
+}

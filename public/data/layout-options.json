@@ -1,0 +1,62 @@
+{
+  "gym": {
+    "name": "With gym",
+    "items": [
+      "bed",
+      "desk",
+      "wardrobe",
+      "drawer-tower",
+      "ladder-shelf",
+      "bookcase",
+      "pullup-tower",
+      "bench"
+    ]
+  },
+  "no-drill": {
+    "name": "No-drill gym",
+    "items": [
+      "bed",
+      "desk",
+      "wardrobe",
+      "drawer-tower",
+      "ladder-shelf",
+      "pullup-tower",
+      "bench"
+    ]
+  },
+  "open": {
+    "name": "No gym",
+    "items": [
+      "bed",
+      "desk",
+      "wardrobe",
+      "drawer-tower",
+      "ladder-shelf",
+      "bookcase"
+    ]
+  },
+  "rig": {
+    "name": "Sim rig",
+    "items": [
+      "bed",
+      "desk",
+      "wardrobe",
+      "drawer-tower",
+      "ladder-shelf",
+      "sim-rig"
+    ]
+  },
+  "gym-rig": {
+    "name": "Gym + sim rig",
+    "items": [
+      "bed",
+      "desk",
+      "wardrobe",
+      "drawer-tower",
+      "ladder-shelf",
+      "pullup-tower",
+      "bench",
+      "sim-rig"
+    ]
+  }
+}

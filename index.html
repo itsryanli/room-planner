@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Room planner</title>
+    <meta
+      name="description"
+      content="Arrange furniture in your own room and watch the ceiling fan's airflow update live."
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1 id="room-name">Room planner</h1>
+        <p id="room-size"></p>
+      </div>
+      <button id="open-setup">Set up your room</button>
+    </header>
+
+    <main>
+      <div id="stage">
+        <canvas id="view" aria-label="Your room from above. Drag a piece of furniture to move it."></canvas>
+        <div id="tags"></div>
+        <button id="toggle-3d" class="on-stage left">See it in 3D</button>
+        <button id="toggle-air" class="on-stage right" aria-pressed="true">Show air</button>
+        <div id="loading">
+          <span>Loading the furniture</span><i><b></b></i>
+        </div>
+      </div>
+
+      <div id="panel">
+        <div>
+          <section style="--phone: 1">
+            <div class="row" id="options" role="group" aria-label="Start from"></div>
+            <p id="message" role="status"></p>
+          </section>
+          <section style="--phone: 2">
+            <p id="tip">
+              Drag furniture to move it. Tap a piece to see its best spots, turn it or change its size.
+            </p>
+            <div class="box" id="selection" hidden>
+              <h3 id="piece-name"></h3>
+              <p id="piece-spots"></p>
+              <div class="row">
+                <button id="turn">Turn</button>
+                <button id="slide" aria-pressed="false"></button>
+                <button id="take-out">Take out</button>
+              </div>
+              <div class="row" id="piece-size">
+                <label
+                  >Width <input id="piece-w" type="number" inputmode="numeric" min="20" max="250"
+                /></label>
+                <label
+                  >Depth <input id="piece-d" type="number" inputmode="numeric" min="20" max="250"
+                /></label>
+                <span>cm</span>
+              </div>
+              <p id="piece-hint"></p>
+              <p id="piece-place"></p>
+            </div>
+          </section>
+          <section style="--phone: 4">
+            <h3>Find the best layout for</h3>
+            <div class="row" id="priorities" role="group" aria-label="Best for"></div>
+            <button id="find-best"><span>Find the best layout</span><i></i></button>
+            <div class="row">
+              <button id="undo" disabled>Undo</button>
+              <button id="save">Save layout</button>
+              <button id="copy">Copy measurements</button>
+            </div>
+            <div class="row" id="saved"></div>
+          </section>
+          <section style="--phone: 5">
+            <h3>In the room</h3>
+            <div class="row" id="pieces" role="group" aria-label="Furniture in the room"></div>
+          </section>
+        </div>
+        <div>
+          <section style="--phone: 3">
+            <h3>Air from the fan on High</h3>
+            <div id="speeds"></div>
+            <p>
+              <span id="air-status" role="status"></span>
+              <span id="air-marks">The white marks show where this option started.</span>
+            </p>
+          </section>
+          <section style="--phone: 6">
+            <h3 id="fit"></h3>
+            <ul id="problems"></ul>
+            <p id="fine"></p>
+            <p id="notes"></p>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <dialog id="setup">
+      <form method="dialog">
+        <h2>Set up your room</h2>
+        <p>Draw the room as seen from above. The top wall is the one furthest from you on the plan.</p>
+        <div id="setup-fields"></div>
+        <p id="setup-problems" role="alert"></p>
+        <div class="row">
+          <button value="save" id="setup-save">Use this room</button>
+          <button value="cancel" formnovalidate>Cancel</button>
+          <button type="button" id="setup-export">Download room file</button>
+          <label class="button"
+            >Open room file <input type="file" id="setup-import" accept="application/json,.json" hidden
+          /></label>
+          <button type="button" id="setup-example">Back to the example</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "Example bedroom",
+  "size": {
+    "width": 340,
+    "length": 350,
+    "height": 285
+  },
+  "door": { "wall": "bottom", "from": 8, "to": 90, "hinge": "from" },
+  "windows": [
+    { "wall": "right", "from": 20, "to": 170, "sill": 90, "head": 210, "curtains": true }
+  ],
+  "socket": { "wall": "bottom", "at": 120 },
+  "fan": {
+    "model": "panasonic-f-m14jhvbwh",
+    "x": 170,
+    "z": 180,
+    "bladeHeight": 245
+  },
+  "lamps": [
+    [85, 80],
+    [255, 80],
+    [85, 270],
+    [255, 270]
+  ]
+}

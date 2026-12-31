@@ -1,0 +1,571 @@
+// The planner itself: holds the current layout, talks to the airflow worker and keeps the panel up to date.
+import { createEstimate, loadBaseline, saveBaseline } from './air/baseline.js';
+import { createGrid } from './air/grid.js';
+import AirWorker from './air/worker.js?worker';
+import { AIR_WEIGHT, PRIORITIES, airScore } from './priorities.js';
+import { createRules } from './rules.js';
+import { createPlanner } from './scene/planner3d.js';
+import { createSearch } from './search.js';
+
+const $ = id => document.getElementById(id);
+const copy = layout => layout.map(p => ({ ...p }));
+const samePlaces = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const nextPaint = () => new Promise(resolve => setTimeout(resolve, 20));
+const FULL_BAR = 2.2; // m/s
+
+export async function startApp({ room, options, furniture, base }) {
+  const { catalog, item, sizeOf, footprint } = furniture;
+  const rules = createRules(room, furniture);
+  const { search, bestSpots, layoutFor } = createSearch(room, furniture, rules);
+  const grid = createGrid(room);
+  const storeKey = `room-planner:layouts:${room.name}:${room.w}x${room.d}`;
+
+  let layout = [];
+  let current = -1; // index of the selected piece
+  let option = Object.keys(options)[0];
+  let priority = 'all';
+  let saved = [];
+  let spots = [];
+  let speeds = {}; // m/s, estimated or simulated
+  let progress = 0; // of the simulation of this layout, 0 to 1
+  let simulation = 0; // id of the layout being simulated
+  let baseline = null;
+  let estimate = () => ({});
+  let slidOut = false;
+  let showAir = true;
+  let beforeDrag = null;
+  let finding = null;
+  const undoStack = [];
+  const generated = {}; // starting layouts made up for this room
+  const startSpeeds = {}; // simulated speeds of each untouched starting layout
+
+  // ---------------------------------------------------------------- starting layouts
+  /** A layout for an option: the one in the room file, or a searched one. */
+  function startingLayout(id) {
+    if (room.layouts[id]) return copy(room.layouts[id]);
+    if (!generated[id] || (baseline && !generated[id].withAir)) {
+      const value = baseline ? l => AIR_WEIGHT * airScore(estimate(l), 'all') : undefined;
+      generated[id] = { layout: layoutFor(options[id].items, { value }), withAir: !!baseline };
+      delete startSpeeds[id];
+    }
+    return copy(generated[id].layout);
+  }
+
+  // ---------------------------------------------------------------- saving
+  const usable = l =>
+    Array.isArray(l) &&
+    l.length > 0 &&
+    l.every(p => catalog[p.id] && [p.x, p.z, p.rot].every(Number.isFinite));
+  const store = () => {
+    try {
+      localStorage.setItem(storeKey, JSON.stringify({ option, priority, layout, saved }));
+    } catch {
+      // private browsing: nothing is remembered
+    }
+  };
+  const restore = () => {
+    try {
+      const data = JSON.parse(localStorage.getItem(storeKey));
+      if (!usable(data?.layout)) return false;
+      layout = data.layout;
+      if (options[data.option]) option = data.option;
+      if (PRIORITIES[data.priority]) priority = data.priority;
+      saved = (data.saved || []).filter(s => usable(s.layout));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // ---------------------------------------------------------------- airflow
+  let worker = null;
+  const untouched = () => samePlaces(layout, room.layouts[option] || generated[option]?.layout);
+  function simulate() {
+    progress = 0;
+    speeds = estimate(layout);
+    worker?.postMessage({ type: 'layout', layout: copy(layout), id: ++simulation });
+  }
+  function onWorker({ data }) {
+    if (data.type === 'baseline-progress') {
+      $('air-status').textContent =
+        `Working out how air moves in this room, ${Math.round(data.done * 100)}%.`;
+      view.setAir(data.field, 0.69);
+    } else if (data.type === 'baseline') {
+      baseline = data.baseline;
+      if (data.fresh) saveBaseline(room, baseline);
+      const wasGenerated = generated[option] && !generated[option].withAir && untouched();
+      estimate = createEstimate(baseline, grid, furniture);
+      if (wasGenerated) layout = startingLayout(option);
+      changed();
+    } else if (data.type === 'air' && data.id === simulation) {
+      progress = data.done;
+      view.setAir(data.field, baseline.scale);
+      if (progress > 0.4) speeds = data.probes;
+      if (progress >= 1 && untouched()) startSpeeds[option] = { ...speeds };
+      drawSpeeds();
+    } else if (data.type === 'compare-progress' && data.id === finding?.id) {
+      showFinding(`Testing layout ${data.index + 1} of ${data.count}…`, data.done);
+    } else if (data.type === 'compared' && data.id === finding?.id) {
+      finding.resolve(data.probes);
+    } else if (data.type === 'error') {
+      console.error('Airflow:', data.message);
+      $('air-status').textContent = `The airflow simulation stopped: ${data.message}`;
+    }
+  }
+
+  // ---------------------------------------------------------------- changes
+  function pushUndo(previous = copy(layout)) {
+    undoStack.push({ layout: previous, option });
+    if (undoStack.length > 60) undoStack.shift();
+    $('undo').disabled = false;
+  }
+  function changed() {
+    view.setLayout(layout);
+    view.select(current);
+    simulate();
+    store();
+    drawAll();
+  }
+  function setLayout(next, message = '') {
+    layout = next;
+    current = -1;
+    clearSpots();
+    $('message').textContent = message;
+    changed();
+  }
+
+  // ---------------------------------------------------------------- suggested spots
+  function clearSpots() {
+    spots = [];
+    view.showSpots(spots);
+  }
+  function suggestSpots() {
+    const p = layout[current];
+    if (!p) return clearSpots();
+    const own = Object.keys(item(p.id).probes || {});
+    const ownSpeed = l => {
+      const s = estimate(l);
+      return own.reduce((sum, key) => sum + (s[key] || 0), 0) / own.length;
+    };
+    const score = l =>
+      own.length ? ownSpeed(l) + 0.15 * airScore(estimate(l), 'all') : airScore(estimate(l), 'all');
+    const elsewhere = list => list.filter(s => Math.hypot(s.x - p.x, s.z - p.z) > 25 || s.rot !== p.rot);
+    const clean = bestSpots(layout, current, { score });
+    spots = elsewhere(clean);
+    const rough = !clean.length;
+    if (rough) spots = elsewhere(bestSpots(layout, current, { score, allow: 1 }));
+    spots.forEach((s, n) => {
+      s.label =
+        own.length && baseline
+          ? `${n ? '' : 'Best · '}${ownSpeed(s.layout).toFixed(1)} m/s`
+          : ['Best', '2nd', '3rd'][n];
+    });
+    view.showSpots(spots);
+    $('piece-spots').textContent = !spots.length
+      ? clean.length
+        ? 'It is already in the best spot that fits.'
+        : 'With everything else where it is, nothing else fits. Move something first, or press Find the best layout.'
+      : rough
+        ? 'Nothing else fits cleanly. These spots fit, but each breaks one thing, such as a walkway. Tap an outline to try it.'
+        : 'Tap an outline to move it there.';
+  }
+
+  // ---------------------------------------------------------------- find the best layout
+  function showFinding(text, done) {
+    $('find-best').firstElementChild.textContent = text;
+    $('find-best').lastElementChild.style.width = `${done * 100}%`;
+  }
+  async function findBest() {
+    if (finding) {
+      worker?.postMessage({ type: 'cancel' });
+      finding = null;
+      return showFinding('Find the best layout', 0);
+    }
+    const job = (finding = { id: Date.now() });
+    clearSpots();
+    const value = l => AIR_WEIGHT * airScore(estimate(l), priority);
+    const found = [];
+    for (let k = 0; k < 7; k++) {
+      showFinding(`Trying arrangements… ${k + 1} of 7`, k / 7);
+      await nextPaint();
+      if (finding !== job) return;
+      found.push(search(layout, { value }));
+    }
+    found.sort((a, b) => a.cost - b.cost);
+    const different = (a, b) =>
+      a.some((p, i) => Math.hypot(p.x - b[i].x, p.z - b[i].z) > 20 || p.rot !== b[i].rot);
+    const finalists = [];
+    for (const f of found)
+      if (finalists.length < 4 && finalists.every(o => different(o.layout, f.layout))) finalists.push(f);
+    if (worker && baseline) {
+      const probes = await new Promise(resolve => {
+        job.resolve = resolve;
+        worker.postMessage({ type: 'compare', id: job.id, layouts: finalists.map(f => f.layout) });
+      });
+      if (finding !== job) return;
+      finalists.forEach((f, i) => (f.score = AIR_WEIGHT * airScore(probes[i], priority) - f.penalty));
+      finalists.sort((a, b) => b.score - a.score);
+    }
+    finding = null;
+    showFinding('Find the best layout', 0);
+    pushUndo();
+    const fits = rules.check(finalists[0].layout).ok;
+    const goal = priority === 'all' ? 'overall' : `for: ${PRIORITIES[priority].name.toLowerCase()}`;
+    setLayout(
+      finalists[0].layout,
+      `The best layout I found ${goal}.${fits ? '' : ' Not everything fits, so see the list below.'} Undo takes you back.`,
+    );
+  }
+
+  // ---------------------------------------------------------------- panel
+  function button(text, pressed, onclick) {
+    const b = document.createElement('button');
+    b.textContent = text;
+    if (pressed !== undefined) b.setAttribute('aria-pressed', pressed);
+    b.onclick = onclick;
+    return b;
+  }
+  function drawSpeeds() {
+    const labels = Object.fromEntries(furniture.probes(layout).map(p => [p.key, p.label]));
+    const marks = startSpeeds[option] || {};
+    $('speeds').replaceChildren(
+      ...Object.entries(speeds).map(([key, v]) => {
+        const row = document.createElement('div');
+        row.className = 'speed';
+        row.innerHTML = '<span></span><i><b></b></i><em></em>';
+        row.children[0].textContent = labels[key] || key;
+        row.querySelector('b').style.width = `${Math.min(100, (v / FULL_BAR) * 100)}%`;
+        if (marks[key]) {
+          const mark = document.createElement('u');
+          mark.style.left = `${Math.min(100, (marks[key] / FULL_BAR) * 100)}%`;
+          row.children[1].append(mark);
+        }
+        row.children[2].textContent = `${v.toFixed(1)} m/s`;
+        return row;
+      }),
+    );
+    $('air-marks').hidden = !Object.keys(marks).length;
+    if (!baseline) return;
+    $('air-status').textContent =
+      progress >= 1
+        ? 'Simulated for this layout.'
+        : progress > 0.4
+          ? `Simulating the air, ${Math.round(progress * 100)}%.`
+          : 'Quick estimate while the simulation starts.';
+  }
+  function drawFit() {
+    const result = rules.check(layout);
+    const name = i => rules.the(layout[i].id);
+    const clash = ([a, b]) => {
+      const { occupies } = item(layout[b].id);
+      return `${name(a)} and ${name(b).replace('The', 'the')}${occupies ? ` or its ${occupies.name}` : ''} overlap`;
+    };
+    const problems = [
+      ...new Set(result.overlaps.map(clash)),
+      ...result.checks.filter(c => !c.ok).map(c => c.text),
+    ];
+    $('fit').textContent = !problems.length
+      ? 'Everything fits'
+      : problems.length === 1
+        ? '1 thing to fix'
+        : `${problems.length} things to fix`;
+    $('problems').replaceChildren(
+      ...problems.map(text => Object.assign(document.createElement('li'), { textContent: text })),
+    );
+    $('fine').textContent = result.checks.filter(c => c.ok).map(c => c.text).join(' · '); // prettier-ignore
+    $('notes').textContent = [
+      'A walkway counts as clear from about 46 cm.',
+      ...layout.map(p => item(p.id).note).filter(Boolean),
+    ].join(' ');
+
+    const feet = layout.map(footprint);
+    view.showClashes([...new Set(result.overlaps.flat())].map(i => feet[i]));
+    const zones = [];
+    const p = layout[current];
+    if (p)
+      for (const rule of item(p.id).checks || []) {
+        const list = rules.zonesOf(layout, p, rule);
+        if (!list.length || (!rule.clear && !item(p.id).occupies)) continue;
+        if (rule.need === 'all') zones.push(...list);
+        else zones.push(list.find(z => z.free) || list[0]);
+      }
+    if (!result.checks.find(c => c.key === 'door').ok) zones.push({ rect: room.doorSwing, free: false });
+    view.showZones(zones);
+
+    // slide the trundle toward whichever side is free
+    const bed = layout.find(q => item(q.id).slide);
+    if (bed) {
+      const rule = item(bed.id).checks.find(c => c.key === item(bed.id).slide.check);
+      const free = rules.zonesOf(layout, bed, rule).findIndex(z => z.free);
+      view.slideOut(slidOut, free === 1 ? 1 : -1);
+    }
+  }
+  function drawSelection() {
+    const p = layout[current];
+    $('selection').hidden = !p;
+    $('tip').hidden = !!p;
+    if (!p) return;
+    const { name, slide, required, resizable = true, hint } = item(p.id);
+    const { w, d } = sizeOf(p);
+    const [x0, , z0] = footprint(p).map(Math.round);
+    $('piece-name').textContent = name;
+    $('piece-place').textContent =
+      `${Math.max(0, x0)} cm from the left wall and ${Math.max(0, z0)} cm from the top wall`;
+    $('piece-size').hidden = !resizable;
+    $('piece-w').value = w;
+    $('piece-d').value = d;
+    $('piece-hint').textContent = [resizable ? '' : `${w} × ${d} cm.`, hint].filter(Boolean).join(' ');
+    $('take-out').hidden = !!required;
+    $('slide').hidden = !slide;
+    $('slide').textContent = slide?.label || '';
+    $('slide').setAttribute('aria-pressed', slidOut);
+  }
+  function drawChoices() {
+    $('options').replaceChildren(
+      ...Object.entries(options).map(([id, o]) =>
+        button(o.name, id === option, () => {
+          pushUndo();
+          option = id;
+          setLayout(startingLayout(id));
+        }),
+      ),
+    );
+    $('priorities').replaceChildren(
+      ...Object.entries(PRIORITIES)
+        .filter(([, p]) => !p.needs || layout.some(q => q.id === p.needs))
+        .map(([id, p]) =>
+          button(p.name, id === priority, () => {
+            priority = id;
+            store();
+            drawChoices();
+          }),
+        ),
+    );
+    $('pieces').replaceChildren(
+      ...Object.entries(catalog)
+        .filter(([, f]) => !f.required)
+        .map(([id, f]) => button(f.name, layout.some(p => p.id === id), () => togglePiece(id))), // prettier-ignore
+    );
+    $('saved').replaceChildren(
+      ...saved.map((s, i) => {
+        const pair = document.createElement('span');
+        pair.className = 'saved';
+        const remove = button('×', undefined, () => {
+          saved.splice(i, 1);
+          store();
+          drawChoices();
+        });
+        remove.setAttribute('aria-label', `Delete ${s.name}`);
+        pair.append(
+          button(s.name, undefined, () => {
+            pushUndo();
+            if (options[s.option]) option = s.option;
+            setLayout(copy(s.layout));
+          }),
+          remove,
+        );
+        return pair;
+      }),
+    );
+  }
+  function drawAll() {
+    if (PRIORITIES[priority].needs && !layout.some(p => p.id === PRIORITIES[priority].needs))
+      priority = 'all';
+    drawSpeeds();
+    drawFit();
+    drawSelection();
+    drawChoices();
+  }
+
+  function togglePiece(id) {
+    pushUndo();
+    const i = layout.findIndex(p => p.id === id);
+    if (i >= 0) return setLayout(layout.filter((_, k) => k !== i));
+    layout = [...layout, rules.clampInside({ id, x: room.w / 2, z: room.d / 2, rot: 0 })];
+    current = layout.length - 1;
+    const score = l => airScore(estimate(l), 'all');
+    const spot =
+      bestSpots(layout, current, { score })[0] || bestSpots(layout, current, { score, allow: 1 })[0];
+    if (spot) Object.assign(layout[current], { x: spot.x, z: spot.z, rot: spot.rot });
+    $('message').textContent = spot
+      ? ''
+      : `There is no free spot for ${rules.the(id).replace('The', 'the')} yet. Move something, or press Find the best layout.`;
+    changed();
+    suggestSpots();
+  }
+
+  // ---------------------------------------------------------------- dragging and buttons
+  const on = {
+    select(i) {
+      if (i === current && i >= 0) return;
+      current = i;
+      view.select(i);
+      drawSelection();
+      drawFit();
+      suggestSpots();
+    },
+    grab() {
+      beforeDrag = copy(layout);
+      clearSpots();
+      $('piece-spots').textContent = '';
+    },
+    drag(i, x, z) {
+      const p = Object.assign(layout[i], { x, z });
+      snap(p);
+      drawSelection();
+      drawFit();
+      speeds = estimate(layout);
+      progress = 0;
+      drawSpeeds();
+    },
+    drop() {
+      pushUndo(beforeDrag);
+      changed();
+      suggestSpots();
+    },
+    spot(n) {
+      if (!spots[n]) return;
+      pushUndo();
+      const { x, z, rot } = spots[n];
+      Object.assign(layout[current], { x, z, rot });
+      changed();
+      suggestSpots();
+    },
+  };
+  /** Stick to walls within 9 cm and to neighbours within 5 cm. */
+  function snap(p) {
+    const [a, b] = furniture.halfOf(p);
+    if (p.x - a < 9) p.x = a;
+    if (p.x + a > room.w - 9) p.x = room.w - a;
+    if (p.z - b < 9) p.z = b;
+    if (p.z + b > room.d - 9) p.z = room.d - b;
+    const f = footprint(p);
+    for (const q of layout) {
+      if (q === p) continue;
+      const g = footprint(q);
+      if (f[2] < g[3] && f[3] > g[2]) {
+        if (Math.abs(f[0] - g[1]) < 5) p.x += g[1] - f[0];
+        else if (Math.abs(f[1] - g[0]) < 5) p.x += g[0] - f[1];
+      }
+      if (f[0] < g[1] && f[1] > g[0]) {
+        if (Math.abs(f[2] - g[3]) < 5) p.z += g[3] - f[2];
+        else if (Math.abs(f[3] - g[2]) < 5) p.z += g[2] - f[3];
+      }
+    }
+    rules.clampInside(p);
+    p.x = Math.round(p.x * 2) / 2;
+    p.z = Math.round(p.z * 2) / 2;
+  }
+
+  $('turn').onclick = () => {
+    if (!layout[current]) return;
+    pushUndo();
+    layout[current].rot = (layout[current].rot + 1) % 4;
+    rules.clampInside(layout[current]);
+    changed();
+    suggestSpots();
+  };
+  $('take-out').onclick = () => layout[current] && togglePiece(layout[current].id);
+  $('slide').onclick = () => {
+    slidOut = !slidOut;
+    drawSelection();
+    drawFit();
+  };
+  for (const key of ['w', 'd'])
+    $(`piece-${key}`).onchange = event => {
+      const p = layout[current];
+      if (!p) return;
+      pushUndo();
+      const value = Math.max(20, Math.min(250, Number(event.target.value) || item(p.id).size[key]));
+      if (value === item(p.id).size[key]) delete p[key];
+      else p[key] = value;
+      rules.clampInside(p);
+      changed();
+      suggestSpots();
+    };
+  $('undo').onclick = () => {
+    const last = undoStack.pop();
+    if (!last) return;
+    option = last.option;
+    $('undo').disabled = !undoStack.length;
+    setLayout(last.layout);
+  };
+  $('save').onclick = () => {
+    const highest = saved.reduce((m, s) => Math.max(m, Number(s.name.split(' ')[1]) || 0), 0);
+    saved.push({ name: `Layout ${highest + 1}`, layout: copy(layout), option });
+    store();
+    drawChoices();
+  };
+  $('copy').onclick = async () => {
+    const lines = layout.map(p => {
+      const { w, d } = sizeOf(p);
+      const [x0, , z0] = footprint(p).map(Math.round);
+      return `${item(p.id).name} (${w} × ${d} cm): ${x0} cm from the left wall, ${z0} cm from the top wall${p.rot ? `, turned ${p.rot * 90}°` : ''}`;
+    });
+    let done = 'Copied';
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+    } catch {
+      done = 'Copying is blocked here';
+    }
+    $('copy').textContent = done;
+    setTimeout(() => ($('copy').textContent = 'Copy measurements'), 1800);
+  };
+  $('find-best').onclick = findBest;
+  let above = true;
+  $('toggle-3d').onclick = () => {
+    above = !above;
+    view.lookFromAbove(above);
+    $('toggle-3d').textContent = above ? 'See it in 3D' : 'From above';
+  };
+  $('toggle-air').onclick = () => {
+    showAir = !showAir;
+    $('toggle-air').setAttribute('aria-pressed', showAir);
+    view.showAir(showAir);
+  };
+
+  // ---------------------------------------------------------------- start
+  $('room-name').textContent = room.name || 'Room planner';
+  $('room-size').textContent = `${room.w} × ${room.d} cm, ceiling ${room.h} cm`;
+  const view = await createPlanner({
+    canvas: $('view'),
+    tags: $('tags'),
+    room,
+    furniture,
+    grid,
+    base,
+    on,
+    onProgress: f => ($('loading').querySelector('b').style.width = `${f * 100}%`),
+  });
+  $('loading').remove();
+  const cached = loadBaseline(room);
+  if (cached) {
+    baseline = cached;
+    estimate = createEstimate(baseline, grid, furniture);
+  }
+  if (!restore()) layout = startingLayout(option);
+  view.setLayout(layout, true);
+  view.start();
+  try {
+    worker = new AirWorker();
+    worker.onmessage = onWorker;
+    worker.onerror = event => {
+      console.warn('The airflow worker could not run', event.message);
+      $('air-status').textContent = 'The airflow simulation can’t run in this browser.';
+      worker = null;
+    };
+    worker.postMessage({ type: 'init', room, catalog, baseline: cached || undefined });
+  } catch (error) {
+    console.warn(error);
+  }
+  changed();
+
+  if (import.meta.env.DEV)
+    window.planner = {
+      view, rules, search, room, furniture,
+      get state() {
+        return { layout, option, speeds, progress, baseline, spots, current };
+      },
+      setLayout, select: on.select,
+    }; // prettier-ignore
+}

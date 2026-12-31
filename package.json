@@ -1,0 +1,20 @@
+{
+  "name": "room-planner",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22.12" },
+  "type": "module",
+  "description": "Arrange furniture in your own room and watch the ceiling fan's airflow update live.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write src tests scripts/*.mjs *.js",
+    "solver": "sh scripts/build-solver.sh"
+  },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "prettier": "^3.4.0", "vite": "^8.0.0", "vitest": "^5.0.0" }
+}

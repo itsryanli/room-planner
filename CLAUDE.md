@@ -1,0 +1,73 @@
+# Room planner
+
+A browser app for arranging bedroom furniture with a live airflow simulation of the ceiling fan. Plain ES modules, Vite, three.js and a small C solver compiled to WebAssembly. No framework, no backend.
+
+It grew out of a one-off page made for one real room. The goal is a skeleton anyone can fill in with their own room, fan and photos. What comes next is in `docs/ROADMAP.md`, and the first item (matching photos of the room) is the big one.
+
+## Commands
+
+```sh
+npm install
+npm run dev       # http://localhost:5173, add ?room=my-room for public/rooms/local/my-room.json
+npm test          # about 20 s, runs the real solver
+npx vitest run tests/layout.test.js   # quick, no solver
+npm run build
+npm run format
+npm run solver    # only after editing solver/lbm.c, needs clang with wasm32. The .wasm is committed.
+```
+
+Before calling something done: `npm test`, `npm run build`, and look at the page at phone width (390 px) and desktop width. Most use is on a phone.
+
+In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `setLayout` and `select` for poking around and for browser tests.
+
+## Map
+
+| Path | Job |
+| --- | --- |
+| `src/main.js` | Loads data and the room, opens the app |
+| `src/app.js` | State, undo, saving, panel, worker messages |
+| `src/setup.js` | The "Set up your room" form |
+| `src/room.js` | Validates a room file and derives shapes from it (`prepareRoom`) |
+| `src/furniture.js` | Footprints, zones, boxes and probes. All geometry is here. |
+| `src/rules.js` | What fits: overlaps, doors, drawers, walkways, fan clearance |
+| `src/search.js` | Simulated annealing, best spots for one piece, starting layouts |
+| `src/priorities.js` | What "best" means |
+| `src/air/grid.js` | The simulation grid of a room |
+| `src/air/solver.js` | Wrapper around the WebAssembly solver |
+| `src/air/baseline.js` | Empty-room airflow: seed, speed scale and instant estimate |
+| `src/air/worker.js` | Runs the solver off the main thread. Messages are documented at the top. |
+| `src/scene/` | three.js: `shell.js` builds the room, `airview.js` draws the air, `planner3d.js` handles furniture and dragging |
+| `solver/lbm.c` | D3Q19 lattice Boltzmann solver, no libc |
+| `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. |
+| `public/rooms/` | Room files. See `docs/ROOM_FORMAT.md`. |
+
+`src/furniture.js`, `room.js`, `rules.js`, `search.js` and most of `src/air/` don't touch the DOM. Keep it that way: tests and the worker import them.
+
+## Conventions
+
+- **Centimetres** in data, layouts and rules. **Metres** inside three.js and the solver. Convert at the edge of the module.
+- x runs left to right, z from the top wall to the bottom wall, y up.
+- A piece is `{ id, x, z, rot, w?, d? }`: the middle of its footprint and quarter turns counter-clockwise from above.
+- Rectangles are `[x0, x1, z0, z1]`. Boxes are `[x0, x1, y0, y1, z0, z1, drag?]`.
+- Nothing about a particular room, fan or piece belongs in code. It goes in the JSON files.
+- Text on screen is short and plain, and says what to do. No brand names for furniture.
+- Prettier decides formatting. Comments explain why, not what.
+
+## Things that are easy to get wrong
+
+- **Air needs time.** From still air a layout takes about 24 simulated seconds to settle. An early version stopped after 6 and ranked layouts wrongly. That is why every run is seeded with the empty-room flow, and why 6 s is enough then.
+- **Raw solver speeds are not real speeds.** The coarse grid runs fast, so multiply by `baseline.scale` (0.67 in the original room). `measureScale` sets it from the fan's rated air velocity, measured 1.5 m below the blades as makers do.
+- **The baseline is cached** in localStorage per room and fan. After changing the solver, the grid or the seeding, raise `SOLVER_VERSION` in `baseline.js` or you will test old results.
+- **The instant estimate is rough.** It is a straight-line fit per probe (`estimate` in `furniture.json`), good to about 0.3 m/s. It is close to useless for the desk chair, because the desk itself decides the flow there. Use it to shortlist, and the simulation to decide.
+- **Walkways are checked on a 6 cm grid**, so results near the limit flicker. The search asks for 50 cm and the check for 46 cm, so a found layout still passes after small moves. Don't make them equal.
+- **three.js is pinned to 0.170.0.** `planner3d.js` patches a shader chunk so reflections fade where the baked light is dark. Check the furniture's look before upgrading.
+- **`furniture.glb`, its light map and its shadow sheet belong together.** They come from the same Blender run. Replacing one alone breaks the lighting. When optimising the model, keep the second UV set (`prune({ keepAttributes: true })` in gltf-transform).
+- Solver limits: 131,072 cells and 120 cells along x (`MAXN`, `MAXNX` in `lbm.c`). `createGrid` uses bigger cells in big rooms to stay under them.
+
+## Privacy
+
+This repository is meant to be public. Never commit photos, addresses, GPS data or anything from `public/rooms/local/`, `photos/` or `reference/`. All three are in `.gitignore`, and the build removes `rooms/local` from `dist`. Photos have to stay on the user's device, with EXIF dropped.
+
+## `reference/`
+
+If this folder exists, it holds the scripts of the original one-off project: Python photo matching, Blender scene, the detailed solver and the old page. It is ignored by git. Read it for the method, but don't copy its style: the code is dense, full of one room's numbers, and has paths that no longer exist.

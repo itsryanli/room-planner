@@ -1,0 +1,635 @@
+// The room in 3D: seen from above for arranging, or from the side. Furniture is dragged on the floor.
+// three.js works in metres; layouts and rectangles stay in centimetres at the edges of this module.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { createAirView } from './airview.js';
+import { buildShell } from './shell.js';
+
+/** Which texture each furniture material uses. Everything else is a plain colour. */
+const TEXTURE_OF = {
+  bed: 'bed', oak: 'oak', rubber: 'mat', linen: 'linen', duvet: 'linen', rust: 'linen', curtain: 'linen', foam: 'linen',
+}; // prettier-ignore
+/** Order of the 4 x 4 cells in furniture-shadows.webp, bottom row first. */
+const SHADOW_ORDER = [
+  'bed', 'bench', 'bookcase', 'desk', 'drawer-tower', 'ladder-shelf', 'sim-rig', 'pullup-tower', 'trundle', 'wardrobe',
+]; // prettier-ignore
+const TOP_FOV = 24;
+const BUTTON_BAR = 56; // px kept clear above the room in the top view
+
+// Baked light only covers diffuse light, so reflections are dimmed where the light map is dark.
+const chunk = THREE.ShaderChunk;
+if (!chunk.lights_fragment_maps.includes('dimmed by the light map')) {
+  chunk.lights_fragment_maps =
+    chunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') +
+    `
+#if defined( USE_LIGHTMAP ) && defined( RE_IndirectSpecular )
+  radiance *= smoothstep( 0.0, 1.6, dot( lightMapIrradiance, vec3( .333 ) ) ); // dimmed by the light map
+#endif`;
+}
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const smallScreen = matchMedia('(max-width: 700px)').matches;
+
+/**
+ * @param {object} o
+ * @param {HTMLCanvasElement} o.canvas
+ * @param {HTMLElement} o.tags        overlay for name labels and suggested-spot buttons
+ * @param {object} o.room             from prepareRoom()
+ * @param {object} o.furniture        from createFurniture()
+ * @param {object} o.grid             from createGrid()
+ * @param {string} o.base             URL prefix for public files
+ * @param {object} o.on               { select(i), grab(i), drag(i, x, z), drop(i), spot(n) }
+ */
+export async function createPlanner({
+  canvas,
+  tags,
+  room,
+  furniture,
+  grid,
+  base,
+  on,
+  onProgress = () => {},
+}) {
+  const W = room.w / 100;
+  const D = room.d / 100;
+  const { item, sizeOf } = furniture;
+  const footprint = p => furniture.footprint(p).map(v => v / 100);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.52;
+  renderer.localClippingEnabled = true;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2a1812');
+  const camera = new THREE.PerspectiveCamera(TOP_FOV, 1, 0.2, 60);
+  const controls = new OrbitControls(camera, canvas);
+  Object.assign(controls, {
+    enableDamping: true,
+    dampingFactor: 0.1,
+    maxPolarAngle: 1.45,
+    minDistance: 1.2,
+    maxDistance: 16,
+    enablePan: false,
+    rotateSpeed: 0.7,
+  });
+
+  // ---------------------------------------------------------------- files
+  const names = ['tile', 'bed', 'oak', 'linen', 'mat'];
+  let loaded = 0;
+  const track = promise => promise.then(v => (onProgress(++loaded / (names.length + 3)), v));
+  const loadTexture = async (url, { light = false, repeat = false } = {}) => {
+    const t = await track(new THREE.TextureLoader().loadAsync(base + url));
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (light) {
+      t.channel = 1;
+      t.generateMipmaps = false;
+      t.minFilter = THREE.LinearFilter;
+    } else t.anisotropy = 8;
+    return t;
+  };
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [gltf, furnitureLight, shadowSheet, ...images] = await Promise.all([
+    track(loader.loadAsync(`${base}models/furniture.glb`)),
+    loadTexture('models/furniture-light.webp', { light: true }),
+    loadTexture('models/furniture-shadows.webp'),
+    ...names.map(n => loadTexture(`textures/${n}.jpg`, { repeat: true })),
+  ]);
+  const textures = Object.fromEntries(names.map((n, i) => [n, images[i]]));
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.3;
+  pmrem.dispose();
+
+  // ---------------------------------------------------------------- room and furniture
+  const shell = buildShell(room, textures);
+  scene.add(shell.group);
+
+  const materials = {};
+  const slidingMaterials = [];
+  const slides = new Set(Object.values(furniture.catalog).flatMap(f => (f.slide ? [f.slide.node] : [])));
+  const models = {};
+  for (const node of [...gltf.scene.children]) {
+    models[node.name] = node;
+    const slides_ = slides.has(node.name);
+    node.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const name = mesh.material.name;
+      const key = slides_ ? `${name}/slides` : name;
+      if (!materials[key]) {
+        const m = mesh.material.clone();
+        m.lightMap = m.metalness > 0.9 ? null : furnitureLight;
+        m.lightMapIntensity = Math.PI;
+        if (TEXTURE_OF[name]) m.map = textures[TEXTURE_OF[name]];
+        m.side = name === 'clear' || name === 'leaf' ? THREE.DoubleSide : THREE.FrontSide;
+        if (name === 'clear') Object.assign(m, { transparent: true, depthWrite: false });
+        if (slides_) slidingMaterials.push(m);
+        materials[key] = m;
+      }
+      mesh.material = materials[key];
+    });
+  }
+
+  // each piece brings its own soft floor shadow, cut off at the walls
+  const insideRoom = [
+    new THREE.Plane(new THREE.Vector3(1, 0, 0), 0),
+    new THREE.Plane(new THREE.Vector3(-1, 0, 0), W),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), 0),
+    new THREE.Plane(new THREE.Vector3(0, 0, -1), D),
+  ];
+  function shadowOf(name, opacity) {
+    const cell = SHADOW_ORDER.indexOf(name);
+    const geometry = new THREE.PlaneGeometry(2.8, 2.8).rotateX(-Math.PI / 2);
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < 4; i++)
+      uv.setXY(i, ((cell % 4) + uv.getX(i)) / 4, 1 - ((cell >> 2) + uv.getY(i)) / 4);
+    const material = new THREE.ShaderMaterial({
+      uniforms: { sheet: { value: shadowSheet }, opacity },
+      clipping: true,
+      clippingPlanes: insideRoom,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.MultiplyBlending,
+      premultipliedAlpha: true,
+      toneMapped: false,
+      vertexShader: `#include <clipping_planes_pars_vertex>
+        varying vec2 vUv2;
+        void main() {
+          vUv2 = uv;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <clipping_planes_vertex>
+        }`,
+      fragmentShader: `#include <clipping_planes_pars_fragment>
+        uniform sampler2D sheet; uniform float opacity; varying vec2 vUv2;
+        void main() {
+          #include <clipping_planes_fragment>
+          gl_FragColor = vec4(mix(vec3(1.), pow(texture2D(sheet, vUv2).rgb, vec3(.8)), opacity), 1.);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.y = 0.004;
+    mesh.renderOrder = 1;
+    return mesh;
+  }
+  const pieces = {};
+  const slider = { group: null, opacity: { value: 0 }, at: 0, target: 0, side: -1, distance: 0 };
+  for (const id in furniture.catalog) {
+    const g = (pieces[id] = new THREE.Group());
+    if (models[id]) g.add(models[id]);
+    else g.add(placeholder(item(id)));
+    if (SHADOW_ORDER.includes(id)) g.add(shadowOf(id, { value: 1 }));
+    g.visible = false;
+    scene.add(g);
+    const { slide } = item(id);
+    if (slide) {
+      slider.group = new THREE.Group();
+      slider.group.add(models[slide.node], shadowOf(slide.node, slider.opacity));
+      slider.distance = slide.distance / 100;
+      g.add(slider.group);
+    }
+  }
+  /** Furniture without a model yet is drawn from its simulation boxes. */
+  function placeholder({ solid = [], porous = [] }) {
+    const g = new THREE.Group();
+    const material = new THREE.MeshStandardMaterial({
+      color: '#c9b79c',
+      roughness: 0.8,
+      emissive: '#c9b79c',
+      emissiveIntensity: 0.35,
+    });
+    for (const [x0, x1, y0, y1, z0, z1] of [...solid, ...porous]) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry((x1 - x0) / 100, (y1 - y0) / 100, (z1 - z0) / 100),
+        material,
+      );
+      mesh.position.set((x0 + x1) / 200, (y0 + y1) / 200, (z0 + z1) / 200);
+      g.add(mesh);
+    }
+    return g;
+  }
+
+  // ---------------------------------------------------------------- flat markers
+  const flat = (color, opacity, onTop) =>
+    new THREE.MeshBasicMaterial({
+      color, opacity, transparent: true, depthTest: !onTop, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    }); // prettier-ignore
+  const unit = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const fill = (material, order) => {
+    const mesh = new THREE.Mesh(unit, material);
+    mesh.renderOrder = order;
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  };
+  const setFill = (mesh, [x0, x1, z0, z1], y) => {
+    mesh.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
+    mesh.scale.set(Math.max(0.01, x1 - x0), 1, Math.max(0.01, z1 - z0));
+  };
+  const outline = (material, thick) => {
+    const bars = Array.from({ length: 4 }, () => fill(material, 8));
+    return {
+      show(rect, y) {
+        bars.forEach(b => (b.visible = !!rect));
+        if (!rect) return;
+        const [x0, x1, z0, z1] = rect;
+        setFill(bars[0], [x0, x1, z0, z0 + thick], y);
+        setFill(bars[1], [x0, x1, z1 - thick, z1], y);
+        setFill(bars[2], [x0, x0 + thick, z0, z1], y);
+        setFill(bars[3], [x1 - thick, x1, z0, z1], y);
+      },
+    };
+  };
+  const selected = outline(flat('#ffffff', 1, true), 0.025);
+  const clashes = Array.from({ length: 9 }, () => outline(flat('#ff4d3a', 1, true), 0.035));
+  const zones = Array.from({ length: 6 }, () => fill(flat('#ffffff', 0.2), 3));
+  const spotOutlines = Array.from({ length: 3 }, () => outline(flat('#8ff5e4', 1, true), 0.03));
+  const spotFills = spotOutlines.map(() => fill(flat('#8ff5e4', 0.2, true), 7));
+  const radius = room.fan.sweep / 200;
+  const fanRing = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.012, radius + 0.004, 72).rotateX(-Math.PI / 2),
+    flat('#ffffff', 0.75, true),
+  );
+  fanRing.position.set(room.fan.x / 100, 1.2, room.fan.z / 100);
+  fanRing.renderOrder = 6;
+  scene.add(fanRing);
+
+  const airView = createAirView(room, grid, { streaks: smallScreen ? 480 : 900 });
+  scene.add(airView.group);
+
+  // ---------------------------------------------------------------- state
+  let layout = [];
+  let current = -1;
+  let fromAbove = true;
+  let showAir = true;
+  let running = false;
+  let disposed = false;
+  let lastTime = 0;
+  let framesLeft = 3; // the scene is only drawn while something changes
+  let flight = null; // camera move in progress
+  let spots = [];
+  let drag = null;
+  const redraw = () => (framesLeft = 3);
+  controls.addEventListener('change', redraw);
+  controls.addEventListener('start', () => (flight = null));
+
+  tags.textContent = '';
+  const labels = {};
+  for (const id in furniture.catalog) {
+    const span = document.createElement('span');
+    span.textContent = item(id).name;
+    tags.append(span);
+    labels[id] = span;
+  }
+  const spotButtons = spotOutlines.map((_, n) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.onclick = () => on.spot(n);
+    tags.append(b);
+    return b;
+  });
+
+  // ---------------------------------------------------------------- camera
+  function topPose() {
+    const height = canvas.clientHeight;
+    const k = Math.tan((TOP_FOV * Math.PI) / 360);
+    const forDepth = (((D + 0.16) / 2 / k) * height) / (height - BUTTON_BAR);
+    const forWidth = (W + 0.16) / 2 / k / camera.aspect;
+    const y = Math.max(forDepth, forWidth) + 1.25;
+    const shift = (BUTTON_BAR / 2 / height) * 2 * k * (y - 1);
+    return {
+      position: new THREE.Vector3(W / 2, y, D / 2 - shift + 0.001),
+      target: new THREE.Vector3(W / 2, 0, D / 2 - shift),
+      fov: TOP_FOV,
+    };
+  }
+  function sidePose() {
+    const far = Math.max(W, D) / 3.45 / Math.min(1, camera.aspect / 1.34);
+    return {
+      position: new THREE.Vector3(W * 0.37, 1 + 4.1 * far, D / 2 + 4 * far),
+      target: new THREE.Vector3(W / 2, 0.72, D / 2),
+      fov: 40,
+    };
+  }
+  function setPose({ position, target, fov }) {
+    camera.position.copy(position);
+    controls.target.copy(target);
+    camera.fov = fov;
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    redraw();
+  }
+  const projected = new THREE.Vector3();
+  function toScreen(x, y, z) {
+    projected.set(x, y, z).project(camera);
+    return [((projected.x + 1) / 2) * canvas.clientWidth, ((1 - projected.y) / 2) * canvas.clientHeight];
+  }
+
+  // ---------------------------------------------------------------- drawing
+  function draw() {
+    for (const p of layout) {
+      const { w, d } = sizeOf(p);
+      const { size } = item(p.id);
+      if (!running) pieces[p.id].position.set(p.x / 100, 0, p.z / 100);
+      pieces[p.id].scale.set(w / size.w, 1, d / size.d);
+    }
+    if (slider.group) {
+      slider.group.position.x = slider.side * slider.distance * slider.at;
+      slider.opacity.value = slider.at;
+      for (const m of slidingMaterials) m.lightMapIntensity = Math.PI * (0.35 + 0.65 * slider.at);
+    }
+    const flatView = fromAbove && !flight;
+    // from above, the near plane cuts away everything from the fan blades up
+    camera.near = flatView ? Math.max(0.2, camera.position.y - room.fan.bladeHeight / 100 + 0.045) : 0.2;
+    camera.updateProjectionMatrix();
+    shell.fan.visible = !flatView;
+    fanRing.visible = flatView;
+    airView.group.visible = showAir && airView.ready;
+    selected.show(layout[current] ? footprint(layout[current]) : null, 0.02);
+    renderer.render(scene, camera);
+    placeLabels(flatView);
+  }
+  function placeLabels(flatView) {
+    const width = canvas.clientWidth;
+    for (const id in labels) labels[id].style.visibility = 'hidden';
+    if (flatView)
+      for (const p of layout) {
+        const el = labels[p.id];
+        const [x, y] = toScreen(p.x / 100, Math.min(1.3, item(p.id).size.h / 100), p.z / 100);
+        const half = el.offsetWidth / 2;
+        el.style.visibility = 'visible';
+        el.style.transform = `translate(${Math.min(width - 2 * half - 3, Math.max(3, x - half))}px, ${y - el.offsetHeight / 2}px)`;
+      }
+    const taken = [];
+    spotButtons.forEach((b, n) => {
+      const spot = spots[n];
+      b.style.visibility = spot ? 'visible' : 'hidden';
+      if (!spot) return;
+      const [sx, sy] = toScreen(spot.x / 100, 0.05, spot.z / 100);
+      const own = b.offsetWidth;
+      const x = Math.min(width - own - 3, Math.max(3, sx - own / 2));
+      let y = sy - 22;
+      for (let tries = 0; tries < 3; tries++) {
+        const other = taken.find(t => x < t[0] + t[2] + 4 && x + own + 4 > t[0] && Math.abs(y - t[1]) < 48);
+        if (!other) break;
+        y = other[1] + (y < other[1] ? -48 : 48);
+      }
+      taken.push([x, y, own]);
+      b.style.transform = `translate(${x}px, ${y}px)`;
+    });
+  }
+
+  const approach = (dt, rate) => (calm ? 1 : 1 - Math.exp(-dt * rate));
+  function frame(now) {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    if (flight) {
+      flight.k = Math.min(1, flight.k + dt / 0.9);
+      const e = flight.k < 0.5 ? 4 * flight.k ** 3 : 1 - (-2 * flight.k + 2) ** 3 / 2;
+      const { from, to } = flight;
+      const position = from.position.clone().lerp(to.position, e);
+      setPose({
+        position,
+        target: from.target.clone().lerp(to.target, e),
+        fov: from.fov + (to.fov - from.fov) * e,
+      });
+      if (flight.k === 1) flight = null;
+    }
+    if (Math.abs(slider.target - slider.at) > 0.001) {
+      slider.at += (slider.target - slider.at) * approach(dt, 5);
+      redraw();
+    }
+    for (const p of layout) {
+      const g = pieces[p.id];
+      const dx = p.x / 100 - g.position.x;
+      const dz = p.z / 100 - g.position.z;
+      if (Math.abs(dx) + Math.abs(dz) > 0.001) {
+        const f = drag?.moved && layout[drag.index] === p ? 1 : approach(dt, 11);
+        g.position.x += dx * f;
+        g.position.z += dz * f;
+        redraw();
+      }
+      const angle = (p.rot * Math.PI) / 2;
+      const turn = Math.atan2(Math.sin(angle - g.rotation.y), Math.cos(angle - g.rotation.y));
+      if (Math.abs(turn) > 0.002) {
+        g.rotation.y += turn * approach(dt, 14);
+        redraw();
+      } else g.rotation.y = angle;
+    }
+    if (showAir && airView.ready && !calm) {
+      airView.step(dt);
+      shell.fan.rotation.y -= dt * 9;
+      redraw();
+    }
+    if (controls.enabled && !flight) controls.update();
+    if (framesLeft > 0) {
+      framesLeft--;
+      draw();
+    }
+  }
+  const resizer = new ResizeObserver(() => {
+    const { clientWidth: w, clientHeight: h } = canvas;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    if (fromAbove) setPose(topPose());
+    camera.updateProjectionMatrix();
+    redraw();
+  });
+  resizer.observe(canvas);
+
+  // ---------------------------------------------------------------- pointer
+  // From above, a finger on empty floor scrolls the page, and a finger on furniture drags it.
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const hitBox = new THREE.Box3();
+  const hitPoint = new THREE.Vector3();
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function aim(e) {
+    const r = canvas.getBoundingClientRect();
+    pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    raycaster.setFromCamera(pointer, camera);
+  }
+  function pick(e) {
+    aim(e);
+    const slack = fromAbove ? 0.03 : 0;
+    let index = -1;
+    let distance = Infinity;
+    layout.forEach((p, i) => {
+      const [x0, x1, z0, z1] = footprint(p);
+      hitBox.min.set(x0 - slack, 0, z0 - slack);
+      hitBox.max.set(x1 + slack, Math.min(2.2, item(p.id).size.h / 100), z1 + slack);
+      if (!raycaster.ray.intersectBox(hitBox, hitPoint)) return;
+      const d = hitPoint.distanceTo(camera.position);
+      if (d < distance) [index, distance] = [i, d];
+    });
+    return { index, distance };
+  }
+  const listen = (type, fn, options) => canvas.addEventListener(type, fn, options);
+  listen('touchstart', e => e.touches.length === 1 && pick(e.touches[0]).index >= 0 && e.preventDefault(), {
+    passive: false,
+  });
+  listen(
+    'pointerdown',
+    e => {
+      if (!e.isPrimary) return;
+      const { index, distance } = pick(e);
+      drag = { index, x: e.clientX, y: e.clientY, moved: false };
+      if (index < 0) return;
+      e.stopImmediatePropagation(); // keep OrbitControls out of it
+      e.preventDefault();
+      raycaster.ray.at(distance, hitPoint);
+      dragPlane.constant = -hitPoint.y;
+      drag.dx = layout[index].x / 100 - hitPoint.x;
+      drag.dz = layout[index].z / 100 - hitPoint.z;
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is already gone
+      }
+      on.select(index);
+    },
+    true,
+  );
+  listen('pointermove', e => {
+    if (!drag) {
+      if (e.pointerType === 'mouse') canvas.style.cursor = pick(e).index >= 0 ? 'grab' : 'default';
+      return;
+    }
+    if (drag.index < 0) return;
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      drag.moved = true;
+      canvas.style.cursor = 'grabbing';
+      on.grab(drag.index);
+    }
+    aim(e);
+    if (raycaster.ray.intersectPlane(dragPlane, hitPoint))
+      on.drag(drag.index, (hitPoint.x + drag.dx) * 100, (hitPoint.z + drag.dz) * 100);
+  });
+  const release = e => {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    if (d.index >= 0) {
+      if (d.moved) on.drop(d.index);
+    } else if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) on.select(-1);
+  };
+  listen('pointerup', release);
+  listen('pointercancel', release);
+  const setTouch = () => {
+    controls.enabled = !fromAbove;
+    canvas.style.touchAction = fromAbove ? 'pan-y' : 'none';
+  };
+  setTouch();
+  setPose(topPose());
+
+  return {
+    /** Show a layout. `jump` places everything at once instead of gliding there. */
+    setLayout(next, jump = false) {
+      layout = next;
+      for (const id in pieces) {
+        const g = pieces[id];
+        const p = next.find(q => q.id === id);
+        if (p && (jump || !g.visible)) {
+          g.position.set(p.x / 100, 0, p.z / 100);
+          g.rotation.y = (p.rot * Math.PI) / 2;
+        }
+        g.visible = !!p;
+      }
+      redraw();
+    },
+    select(i) {
+      current = i;
+      redraw();
+    },
+    /** Red outlines, in cm. */
+    showClashes(rects) {
+      clashes.forEach((c, i) => c.show(rects[i] ? rects[i].map(v => v / 100) : null, 0.03));
+      redraw();
+    },
+    /** Clearance zones: [{ rect, free }], in cm. */
+    showZones(list) {
+      zones.forEach((mesh, i) => {
+        mesh.visible = i < list.length;
+        if (!mesh.visible) return;
+        const [x0, x1, z0, z1] = list[i].rect.map(v => v / 100);
+        setFill(
+          mesh,
+          [Math.max(0, x0), Math.min(W, x1), Math.max(0, z0), Math.min(D, z1)],
+          0.012 + i * 0.001,
+        );
+        mesh.material.color.set(list[i].free ? '#ffffff' : '#ff4d3a');
+        mesh.material.opacity = list[i].free ? 0.26 : 0.4;
+      });
+      redraw();
+    },
+    /** Suggested places: pieces with a `label`. */
+    showSpots(list) {
+      spots = list;
+      spotOutlines.forEach((o, i) => {
+        const spot = list[i];
+        o.show(spot ? footprint(spot) : null, 0.04);
+        spotFills[i].visible = !!spot;
+        if (!spot) return;
+        setFill(spotFills[i], footprint(spot), 0.038);
+        spotFills[i].material.opacity = i ? 0.1 : 0.24;
+        spotButtons[i].textContent = spot.label;
+        spotButtons[i].setAttribute('aria-label', `Move it here: ${spot.label}`);
+      });
+      redraw();
+    },
+    setAir(field, scale) {
+      airView.setField(field, scale);
+      redraw();
+    },
+    showAir(visible) {
+      showAir = visible;
+      redraw();
+    },
+    /** Slide out the part of the bed that slides, to the left (-1) or right (1) of the bed. */
+    slideOut(out, side) {
+      slider.target = out ? 1 : 0;
+      if (side) slider.side = side;
+      redraw();
+    },
+    lookFromAbove(above) {
+      fromAbove = above;
+      setTouch();
+      const to = above ? topPose() : sidePose();
+      if (calm || !running) setPose(to);
+      else
+        flight = {
+          from: { position: camera.position.clone(), target: controls.target.clone(), fov: camera.fov },
+          to,
+          k: 0,
+        };
+      redraw();
+    },
+    setColors: colors => (shell.setColors(colors), redraw()),
+    toScreen: (x, y, z) => toScreen(x / 100, y / 100, z / 100),
+    start() {
+      if (running || disposed) return;
+      running = true;
+      lastTime = performance.now();
+      requestAnimationFrame(frame);
+    },
+    stop: () => (running = false),
+    dispose() {
+      disposed = true;
+      running = false;
+      resizer.disconnect();
+      controls.dispose();
+      tags.textContent = '';
+      renderer.dispose();
+    },
+  };
+}
