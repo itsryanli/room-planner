@@ -28,7 +28,7 @@ Wide lenses bend straight lines near the edges. The old photos had this correcte
 
 ## 3. More fans
 
-Only a few are listed, and `generic-48` is a placeholder. Air delivery and air velocity are usually in the maker's data sheet. Low and Medium speeds would help too: scale the airflow by the speed.
+Two brands are listed, and `generic-48` is a placeholder. Any other fan works by its blade size, with an airflow guessed by `typicalAir()`. Most fans sold in the US in sizes up to 52 inch move less than that, so a brand from there would help most. Air delivery and air velocity are usually in the maker's data sheet. Low and Medium speeds would help too: scale the airflow by the speed.
 
 ## 4. Tight layouts
 

@@ -62,11 +62,23 @@ describe('room files', () => {
     expect(newWindow({ size: {} })).toMatchObject({ wall: 'top', from: 0, to: 100 }); // the size is still empty
   });
 
-  it('needs fan numbers when the model is unknown', () => {
+  it('needs only the blade size of a fan that is not listed', () => {
     const room = change(r => (r.fan.model = 'mystery'));
     expect(() => prepareRoom(room, fans)).toThrow(/sweep/);
-    Object.assign(room.fan, { sweep: 120, airDelivery: 180 });
-    expect(prepareRoom(room, fans).fan.sweep).toBe(120);
+    room.fan.sweep = 120;
+    expect(prepareRoom(room, fans).fan).toMatchObject({ sweep: 120, airDelivery: 147, estimate: true });
+    room.fan.airDelivery = 200;
+    expect(prepareRoom(room, fans).fan).toMatchObject({ sweep: 120, airDelivery: 200 });
+    expect(prepareRoom(room, fans).fan.estimate).toBeUndefined();
+  });
+
+  it('lets typed fan numbers win over the list, without its name or its guess', () => {
+    const room = typed => change(r => Object.assign(r.fan, { model: 'generic-48' }, typed));
+    const fan = typed => prepareRoom(room(typed), fans).fan;
+    expect(fan({})).toMatchObject({ name: fans['generic-48'].name, estimate: true });
+    expect(fan({ airDelivery: 200 }).estimate).toBeUndefined();
+    expect(fan({ sweep: 130 })).toMatchObject({ sweep: 130, estimate: true });
+    expect(fan({ sweep: 130 }).name).toBeUndefined();
   });
 
   it('measures strips along each wall from the left or the top', () => {

@@ -43,13 +43,13 @@ A room file can also bring furniture that only you have, such as a piano or a ca
 
 ## Add a fan or furniture
 
-Fans are in `public/data/fans.json`. A fan needs its blade span and air delivery, both on the box or data sheet. Rated air velocity makes the speeds more accurate. Please link the source.
+The setup form takes any fan by its blade size. Listing one in `public/data/fans.json` saves people the typing and makes the speeds more exact. A listed fan needs its `brand`, its `models` (every number it is sold under, so people can search for it), its blade span and its air delivery, which are on the box or data sheet. Rated air velocity makes the speeds more accurate. Please link the source.
 
 Furniture is in `public/data/furniture.json`, described in [docs/FURNITURE.md](docs/FURNITURE.md). A piece without a 3D model is drawn as plain boxes.
 
 ## How accurate is it?
 
-Good for comparing layouts, not for exact speeds. In the room it was first built for, it was usually within 0.2 m/s of a simulation with much finer cells. It has not been checked against an anemometer. The fan is assumed to be on High with the door and windows shut.
+Good for comparing layouts, not for exact speeds. In the room it was first built for, it was usually within 0.2 m/s of a simulation with much finer cells. It has not been checked against an anemometer. For a fan typed in by its blade size alone the airflow is a guess. Comparing layouts still works, but the speeds can be a third too low or twice too high. The fan is assumed to be on High with the door and windows shut.
 
 ## Licence
 

@@ -1,4 +1,5 @@
 // Reads a room file (see docs/ROOM_FORMAT.md), checks it, and works out the shapes the rest of the app needs.
+import { typicalAir } from './fans.js';
 
 export const WALLS = ['top', 'right', 'bottom', 'left'];
 export const MAX_WINDOWS = 8;
@@ -73,7 +74,12 @@ export function prepareRoom(raw, fans) {
   const { size, door } = raw;
   const windows = raw.windows || [];
   const model = fans[raw.fan.model] || {};
-  const fan = { blades: 5, ...model, ...raw.fan };
+  const fan = { blades: 5, ...model };
+  if (raw.fan.sweep !== undefined) delete fan.name; // another blade size, so another fan
+  if (raw.fan.airDelivery !== undefined) delete fan.estimate; // typed in, so not a guess
+  Object.assign(fan, raw.fan);
+  if (fan.airDelivery === undefined)
+    Object.assign(fan, { airDelivery: typicalAir(fan.sweep), estimate: true });
   for (const key of ['sweep', 'airDelivery']) {
     if (!(fan[key] > 0))
       throw new Error(`The fan needs ${key}: pick a model from fans.json or type the value in`);

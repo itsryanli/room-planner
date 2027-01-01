@@ -33,6 +33,7 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/rules.js` | What fits: overlaps, doors, drawers, walkways, fan clearance |
 | `src/search.js` | Simulated annealing, best spots for one piece, starting layouts |
 | `src/priorities.js` | What "best" means |
+| `src/fans.js` | Finding a fan by brand or model number, units on the box, and what to assume for a missing number |
 | `src/air/grid.js` | The simulation grid of a room |
 | `src/air/solver.js` | Wrapper around the WebAssembly solver |
 | `src/air/baseline.js` | Empty-room airflow: seed, speed scale and instant estimate |

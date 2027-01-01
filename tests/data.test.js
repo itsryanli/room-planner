@@ -24,7 +24,9 @@ describe('data files', () => {
     expect(fan.sweep).toBeGreaterThan(60);
     expect(fan.airDelivery).toBeGreaterThan(50);
     expect(fan.source).toBeTruthy();
-    if (!fan.estimate) expect(fan.source).toMatch(/^https:/);
+    if (fan.estimate) return;
+    expect(fan.source).toMatch(/^https:/);
+    expect(fan.brand && fan.models.length).toBeTruthy();
   });
 
   it('every piece has a group, and the starting layouts only use pieces from the list', () => {

@@ -8,6 +8,10 @@
     "source": "Placeholder, not from a data sheet. Replace it with the numbers for your fan."
   },
   "panasonic-f-m14jhvbwh": {
+    "brand": "Panasonic",
+    "models": [
+      "F-M14JHVBWH"
+    ],
     "name": "Panasonic Bayu 56 inch, 5 blades (F-M14JHVBWH)",
     "sweep": 140,
     "blades": 5,
@@ -16,6 +20,10 @@
     "source": "https://www.senq.com.my/product/panasonic-56-5-blade-bayu-dc-motor-ceiling-fan-psn-fm14jhvbwh/"
   },
   "panasonic-f-m15e2vbhh": {
+    "brand": "Panasonic",
+    "models": [
+      "F-M15E2VBHH"
+    ],
     "name": "Panasonic 60 inch, 5 blades (F-M15E2VBHH)",
     "sweep": 150,
     "blades": 5,
@@ -24,6 +32,10 @@
     "source": "https://www.panasonic.com/my/air-solutions/products/fan-ventilating-fan/ceiling-fan/f-m15e2.html"
   },
   "panasonic-f-m15ex": {
+    "brand": "Panasonic",
+    "models": [
+      "F-M15EXVBKQH"
+    ],
     "name": "Panasonic 60 inch DC, 5 blades (F-M15EXVBKQH)",
     "sweep": 150,
     "blades": 5,
@@ -32,11 +44,309 @@
     "source": "https://www.panasonic.com/my/air-solutions/products/fan-ventilating-fan/ceiling-fan/f-m15ex.html"
   },
   "panasonic-f-m15gc": {
+    "brand": "Panasonic",
+    "models": [
+      "F-M15GCVBKSH"
+    ],
     "name": "Panasonic 60 inch DC with LED, 5 blades (F-M15GCVBKSH)",
     "sweep": 150,
     "blades": 5,
     "airDelivery": 300,
     "airVelocity": 160,
     "source": "https://www.panasonic.com/my/air-solutions/products/fan-ventilating-fan/ceiling-fan/f-m15gc.html"
+  },
+  "kdk-k11zf": {
+    "brand": "KDK",
+    "models": [
+      "K11ZF",
+      "K11ZF-WT",
+      "K11ZF-GY"
+    ],
+    "name": "KDK 44 inch, 3 blades (K11ZF)",
+    "sweep": 110,
+    "blades": 3,
+    "airDelivery": 170,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k12v0": {
+    "brand": "KDK",
+    "models": [
+      "K12V0",
+      "K12V0-PBR"
+    ],
+    "name": "KDK 48 inch, 3 blades (K12V0)",
+    "sweep": 120,
+    "blades": 3,
+    "airDelivery": 162,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k12w0": {
+    "brand": "KDK",
+    "models": [
+      "K12W0"
+    ],
+    "name": "KDK 48 inch, 3 blades (K12W0)",
+    "sweep": 120,
+    "blades": 3,
+    "airDelivery": 162,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k12ux": {
+    "brand": "KDK",
+    "models": [
+      "K12UX"
+    ],
+    "name": "KDK 48 inch, 3 blades (K12UX)",
+    "sweep": 120,
+    "blades": 3,
+    "airDelivery": 187,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k12yc": {
+    "brand": "KDK",
+    "models": [
+      "K12YC"
+    ],
+    "name": "KDK 48 inch, 3 blades (K12YC)",
+    "sweep": 120,
+    "blades": 3,
+    "airDelivery": 200,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k12uc": {
+    "brand": "KDK",
+    "models": [
+      "K12UC"
+    ],
+    "name": "KDK 48 inch, 3 blades (K12UC)",
+    "sweep": 120,
+    "blades": 3,
+    "airDelivery": 200,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14kf": {
+    "brand": "KDK",
+    "models": [
+      "K14KF",
+      "K14KF-BK",
+      "K14KF-GY"
+    ],
+    "name": "KDK 56 inch, 3 blades (K14KF)",
+    "sweep": 140,
+    "blades": 3,
+    "airDelivery": 210,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14xf": {
+    "brand": "KDK",
+    "models": [
+      "K14XF",
+      "K14XF-GY",
+      "K14XF-BK"
+    ],
+    "name": "KDK 56 inch, 3 blades (K14XF)",
+    "sweep": 140,
+    "blades": 3,
+    "airDelivery": 210,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14y2": {
+    "brand": "KDK",
+    "models": [
+      "K14Y2"
+    ],
+    "name": "KDK 56 inch, 4 blades (K14Y2)",
+    "sweep": 140,
+    "blades": 4,
+    "airDelivery": 225,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14zw": {
+    "brand": "KDK",
+    "models": [
+      "K14ZW"
+    ],
+    "name": "KDK 56 inch, 4 blades (K14ZW)",
+    "sweep": 140,
+    "blades": 4,
+    "airDelivery": 225,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14rh": {
+    "brand": "KDK",
+    "models": [
+      "K14RH",
+      "K14RH-EY",
+      "K14RH-PBR",
+      "K14RH-WA"
+    ],
+    "name": "KDK 56 inch, 4 blades (K14RH)",
+    "sweep": 140,
+    "blades": 4,
+    "airDelivery": 220,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14ph": {
+    "brand": "KDK",
+    "models": [
+      "K14PH",
+      "K14PH-EY",
+      "K14PH-PBR",
+      "K14PH-WA"
+    ],
+    "name": "KDK 56 inch, 5 blades (K14PH)",
+    "sweep": 140,
+    "blades": 5,
+    "airDelivery": 220,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14te": {
+    "brand": "KDK",
+    "models": [
+      "K14TE",
+      "K14TE-DG",
+      "K14TE-WT"
+    ],
+    "name": "KDK 56 inch, 4 blades (K14TE)",
+    "sweep": 140,
+    "blades": 4,
+    "airDelivery": 220,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k14qf": {
+    "brand": "KDK",
+    "models": [
+      "K14QF",
+      "K14QF-DG",
+      "K14QF-WT"
+    ],
+    "name": "KDK 56 inch, 5 blades (K14QF)",
+    "sweep": 140,
+    "blades": 5,
+    "airDelivery": 220,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15v0": {
+    "brand": "KDK",
+    "models": [
+      "K15V0",
+      "K15VC",
+      "K15V0-PBR"
+    ],
+    "name": "KDK 60 inch, 3 blades (K15V0)",
+    "sweep": 150,
+    "blades": 3,
+    "airDelivery": 230,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15w0": {
+    "brand": "KDK",
+    "models": [
+      "K15W0",
+      "K15W0-S",
+      "K15W0-SL"
+    ],
+    "name": "KDK 60 inch, 3 blades (K15W0)",
+    "sweep": 150,
+    "blades": 3,
+    "airDelivery": 230,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15y2": {
+    "brand": "KDK",
+    "models": [
+      "K15Y2",
+      "K15Y2-CO",
+      "K15Y2-GS"
+    ],
+    "name": "KDK 60 inch, 5 blades (K15Y2)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 225,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15uw": {
+    "brand": "KDK",
+    "models": [
+      "K15UW",
+      "K15UW-QEY"
+    ],
+    "name": "KDK 60 inch, 5 blades (K15UW)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 245,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15z5": {
+    "brand": "KDK",
+    "models": [
+      "K15Z5",
+      "K15Z5-QEY",
+      "K15Z5-REY"
+    ],
+    "name": "KDK 60 inch, 5 blades (K15Z5)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 245,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15yx": {
+    "brand": "KDK",
+    "models": [
+      "K15YX",
+      "K15YX-QBR",
+      "K15YX-RBR"
+    ],
+    "name": "KDK 60 inch, 5 blades (K15YX)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 245,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15yc": {
+    "brand": "KDK",
+    "models": [
+      "K15YC"
+    ],
+    "name": "KDK 60 inch, 5 blades (K15YC)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 300,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k15uc": {
+    "brand": "KDK",
+    "models": [
+      "K15UC"
+    ],
+    "name": "KDK 60 inch, 5 blades (K15UC)",
+    "sweep": 150,
+    "blades": 5,
+    "airDelivery": 300,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k18ny": {
+    "brand": "KDK",
+    "models": [
+      "K18NY",
+      "K18NY-RBR",
+      "K18NY-SBR"
+    ],
+    "name": "KDK 70 inch, 6 blades (K18NY)",
+    "sweep": 180,
+    "blades": 6,
+    "airDelivery": 325,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
+  },
+  "kdk-k96ph-pbr": {
+    "brand": "KDK",
+    "models": [
+      "K96PH-PBR"
+    ],
+    "name": "KDK 38 inch, 5 blades (K96PH-PBR)",
+    "sweep": 96,
+    "blades": 5,
+    "airDelivery": 165,
+    "source": "https://www.kdk.com.my/wp-content/uploads/2026/04/MNE2026.pdf"
   }
 }

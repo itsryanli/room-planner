@@ -23,8 +23,10 @@ Draw the room as seen from above. `x` runs from the left wall to the right wall.
 | `socket` | no | The desk is asked to stand within 60 cm of it. |
 | `fan.x`, `fan.z` | yes | Middle of the fan. |
 | `fan.bladeHeight` | yes | Floor to blades. |
-| `fan.model` | see below | A key from `public/data/fans.json`. |
-| `fan.sweep`, `fan.airDelivery`, `fan.airVelocity` | see below | Blade span in cm, m³/min and m/min. These override the model. Without a model, the first two are required. |
+| `fan.model` | this or `fan.sweep` | A key from `public/data/fans.json`. The fields below override its numbers. |
+| `fan.sweep` | this or `fan.model` | Blade size from tip to tip, in cm. |
+| `fan.airDelivery`, `fan.airVelocity` | no | On High, in m³/min and m/min. Without an air delivery, one that is usual for the blade size is assumed, and the page says that it is a guess. |
+| `fan.blades` | no | How many blades to draw. 5 by default. |
 | `lamps` | no | `[x, z]` of each ceiling lamp. Four evenly spaced ones by default. |
 | `colors` | no | `{ "accentWall": "top", "accent": "#B8664A", "walls": "#D9C4A5" }` |
 | `furniture` | no | Furniture that only you have. See below. |
