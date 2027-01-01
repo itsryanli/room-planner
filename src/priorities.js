@@ -7,15 +7,23 @@ export const PRIORITIES = {
   bench: { name: 'Bench', needs: 'bench', weights: { bench: 1, pillow: 0.08, bed: 0.06, chair: 0.1 } },
 };
 
-/** Weighted mean of the speeds, m/s. */
+/** Weighted mean of the speeds, m/s. Two beds count as one bed with their average, so extra pieces don't tip it. */
 export function airScore(speeds, priority) {
+  const { weights } = PRIORITIES[priority];
+  const totals = {};
+  for (const [id, v] of Object.entries(speeds)) {
+    const kind = id.split('@')[0];
+    if (!weights[kind]) continue;
+    const t = (totals[kind] ??= { sum: 0, n: 0 });
+    t.sum += v;
+    t.n++;
+  }
   let sum = 0;
   let weight = 0;
-  for (const [key, w] of Object.entries(PRIORITIES[priority].weights))
-    if (speeds[key] !== undefined) {
-      sum += w * speeds[key];
-      weight += w;
-    }
+  for (const [kind, t] of Object.entries(totals)) {
+    sum += (weights[kind] * t.sum) / t.n;
+    weight += weights[kind];
+  }
   return weight ? sum / weight : 0;
 }
 

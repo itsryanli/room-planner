@@ -226,7 +226,7 @@ export async function startApp({ room, options, furniture, base }) {
     return b;
   }
   function drawSpeeds() {
-    const labels = Object.fromEntries(furniture.probes(layout).map(p => [p.key, p.label]));
+    const labels = Object.fromEntries(furniture.probes(layout).map(p => [p.id, p.label]));
     const marks = startSpeeds[option] || {};
     $('speeds').replaceChildren(
       ...Object.entries(speeds).map(([key, v]) => {
@@ -255,7 +255,7 @@ export async function startApp({ room, options, furniture, base }) {
   }
   function drawFit() {
     const result = rules.check(layout);
-    const name = i => rules.the(layout[i].id);
+    const name = i => rules.the(layout[i]);
     const clash = ([a, b]) => {
       const { occupies } = item(layout[b].id);
       return `${name(a)} and ${name(b).replace('The', 'the')}${occupies ? ` or its ${occupies.name}` : ''} overlap`;
@@ -389,7 +389,7 @@ export async function startApp({ room, options, furniture, base }) {
     if (spot) Object.assign(layout[current], { x: spot.x, z: spot.z, rot: spot.rot });
     $('message').textContent = spot
       ? ''
-      : `There is no free spot for ${rules.the(id).replace('The', 'the')} yet. Move something, or press Find the best layout.`;
+      : `There is no free spot for ${rules.the({ id }).replace('The', 'the')} yet. Move something, or press Find the best layout.`;
     changed();
     suggestSpots();
   }

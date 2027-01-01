@@ -81,11 +81,10 @@ export function createEstimate(baseline, grid, furniture) {
   };
   return layout => {
     const out = {};
-    for (const p of layout)
-      for (const { key, box } of furniture.probes([p])) {
-        const [a, b] = furniture.item(p.id).probes[key].estimate || DEFAULT_ESTIMATE;
-        out[key] = Math.max(0.1, a + b * emptySpeed(box) * scale);
-      }
+    for (const { id, box, estimate } of furniture.probes(layout)) {
+      const [a, b] = estimate || DEFAULT_ESTIMATE;
+      out[id] = Math.max(0.1, a + b * emptySpeed(box) * scale);
+    }
     return out;
   };
 }

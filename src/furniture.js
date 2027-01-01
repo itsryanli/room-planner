@@ -4,6 +4,7 @@
 // A placed piece is { id, x, z, rot, w?, d? }: x and z are the centre of its footprint, rot counts quarter
 // turns counter-clockwise seen from above, and w/d override the catalogue size.
 // Boxes are [x0, x1, y0, y1, z0, z1, drag?] and rectangles are [x0, x1, z0, z1].
+import { keyOf } from './pieces.js';
 
 export const turns = rot => ((rot % 4) + 4) % 4;
 
@@ -39,7 +40,30 @@ export function createFurniture(catalog) {
     if (!found) throw new Error(`Unknown furniture: ${id}`);
     return found;
   };
-  const sizeOf = p => ({ w: p.w || item(p.id).size.w, d: p.d || item(p.id).size.d });
+  const sizeOf = p => {
+    const { w, d, h } = item(p.id).size;
+    return { w: p.w || w, d: p.d || d, h: p.h || h };
+  };
+  /** How many times bigger than the catalogue a piece is, along x, y and z. */
+  const scaleOf = p => {
+    const own = sizeOf(p);
+    const { w, d, h } = item(p.id).size;
+    return [own.w / w, own.h / h, own.d / d];
+  };
+  const scaleBox = (b, [sx, sy, sz]) => [
+    b[0] * sx,
+    b[1] * sx,
+    b[2] * sy,
+    b[3] * sy,
+    b[4] * sz,
+    b[5] * sz,
+    b[6],
+  ];
+  /** What to call a piece on screen: its own name, or "Wardrobe", "Wardrobe 2". */
+  const nameOf = p => {
+    const n = /^-(\d+)$/.exec(keyOf(p).slice(p.id.length));
+    return p.name || item(p.id).name + (n ? ` ${n[1]}` : '');
+  };
   const halfOf = p => {
     const { w, d } = sizeOf(p);
     return turns(p.rot) % 2 ? [d / 2, w / 2] : [w / 2, d / 2];
@@ -52,8 +76,9 @@ export function createFurniture(catalog) {
   const zoneRect = (p, zone) => {
     const { w, d } = sizeOf(p);
     const alongX = zone.side[0] === 'z';
-    const from = zone.from ?? -(alongX ? w : d) / 2;
-    const to = zone.to ?? (alongX ? w : d) / 2;
+    const stretch = scaleOf(p)[alongX ? 0 : 2];
+    const from = zone.from === undefined ? -(alongX ? w : d) / 2 : zone.from * stretch;
+    const to = zone.to === undefined ? (alongX ? w : d) / 2 : zone.to * stretch;
     const near = (alongX ? d : w) / 2;
     const [a, b] = zone.side[1] === '+' ? [near, near + zone.depth] : [-near - zone.depth, -near];
     return turnRect(alongX ? [from, to, a, b] : [a, b, from, to], p.x, p.z, p.rot);
@@ -63,22 +88,31 @@ export function createFurniture(catalog) {
   /** All solid and porous boxes of a layout, in room coordinates and scaled to any custom size. */
   const boxes = layout =>
     layout.flatMap(p => {
-      const { size, solid = [], porous = [] } = item(p.id);
-      const own = sizeOf(p);
-      const sx = own.w / size.w;
-      const sz = own.d / size.d;
-      return [...solid, ...porous].map(b =>
-        placeBox([b[0] * sx, b[1] * sx, b[2], b[3], b[4] * sz, b[5] * sz, b[6]], p.x, p.z, p.rot),
-      );
+      const { solid = [], porous = [] } = item(p.id);
+      const scale = scaleOf(p);
+      return [...solid, ...porous].map(b => placeBox(scaleBox(b, scale), p.x, p.z, p.rot));
     });
-  /** Where people sit or lie: [{ key, label, box }] in room coordinates. */
-  const probes = layout =>
-    layout.flatMap(p =>
-      Object.entries(item(p.id).probes || {}).map(([key, probe]) => ({
-        key,
-        label: probe.label,
-        box: placeBox(probe.box, p.x, p.z, p.rot),
-      })),
-    );
-  return { catalog, item, sizeOf, halfOf, footprint, zoneRect, backVector, boxes, probes };
+  /**
+   * Where people sit or lie: [{ id, kind, piece, label, estimate, box }] in room coordinates.
+   * The id is the kind (pillow) for the first piece that has one, and kind@piece (pillow@bed-2) for the rest.
+   */
+  const probes = layout => {
+    const seen = new Set();
+    return layout.flatMap(p => {
+      const [sx, , sz] = scaleOf(p);
+      return Object.entries(item(p.id).probes || {}).map(([kind, { label, estimate, box }]) => {
+        const first = !seen.has(kind);
+        seen.add(kind);
+        return {
+          id: first ? kind : `${kind}@${keyOf(p)}`,
+          kind,
+          piece: keyOf(p),
+          label: first && !p.name ? label : `${label}, ${p.name || nameOf(p).toLowerCase()}`,
+          estimate,
+          box: placeBox(scaleBox(box, [sx, 1, sz]), p.x, p.z, p.rot),
+        };
+      });
+    });
+  };
+  return { catalog, item, sizeOf, scaleOf, nameOf, halfOf, footprint, zoneRect, backVector, boxes, probes };
 }

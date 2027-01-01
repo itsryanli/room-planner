@@ -1,5 +1,6 @@
 // Does a layout work? Overlaps, doors, drawers, walkways and fan safety, driven by the checks in furniture.json.
 import { overlaps } from './furniture.js';
+import { keyOf } from './pieces.js';
 import { stripAt } from './room.js';
 
 /** Narrowest walkway that counts as clear, cm. The search asks for a little more so results are not borderline. */
@@ -9,7 +10,7 @@ export const SEARCH_WALKWAY = 50;
 const CELL = 6; // cm, for the walking grid
 
 export function createRules(room, furniture) {
-  const { item, footprint, zoneRect, backVector } = furniture;
+  const { item, sizeOf, nameOf, footprint, zoneRect, backVector } = furniture;
   const { w: W, d: D, fan } = room;
   const inside = (r, slack = 1) => r[0] > -slack && r[1] < W + slack && r[2] > -slack && r[3] < D + slack;
   const grow = (r, by) => [r[0] - by, r[1] + by, r[2] - by, r[3] + by];
@@ -17,7 +18,11 @@ export function createRules(room, furniture) {
     (Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0])) *
       Math.max(0, Math.min(a[3], b[3]) - Math.max(a[2], b[2]))) /
     1e4;
-  const the = id => `The ${item(id).name.toLowerCase()}`;
+  /** "The wardrobe", or just "Wardrobe 2" or "Guest wardrobe" when it has a name or number of its own. */
+  const the = p => {
+    const name = nameOf(p);
+    return name === item(p.id).name ? `The ${name.toLowerCase()}` : name;
+  };
 
   const nx = Math.ceil(W / CELL);
   const nz = Math.ceil(D / CELL);
@@ -79,14 +84,15 @@ export function createRules(room, furniture) {
     };
   }
 
-  /** Is this zone inside the room and free of furniture, apart from `ignore` (and movable things if asked)? */
-  function isFree(rect, layout, feet, ignore, slack = 3, ignoreMovable = false) {
+  /** Is this zone inside the room and free of furniture? Skips piece number `self`, and the kinds in rule.ignore. */
+  function isFree(rect, layout, feet, self, { ignore = [], slack = 3, pastMovable = false }) {
     return (
       inside(rect, 6) &&
       !feet.some(
         (f, i) =>
+          i !== self &&
           !ignore.includes(layout[i].id) &&
-          !(ignoreMovable && item(layout[i].id).movable) &&
+          !(pastMovable && item(layout[i].id).movable) &&
           overlaps(f, rect, slack),
       )
     );
@@ -94,13 +100,10 @@ export function createRules(room, furniture) {
 
   /** The clearance zones of one check, each with whether it is free. Also used to draw them. */
   function zonesOf(layout, piece, rule, feet = layout.map(footprint)) {
-    const ignore = [piece.id, ...(rule.ignore || [])];
+    const self = layout.indexOf(piece);
     return (rule.zones || []).map(zone => {
       const rect = zoneRect(piece, zone);
-      return {
-        rect,
-        free: !rule.clear || isFree(rect, layout, feet, ignore, rule.slack ?? 3, !!rule.pastMovable),
-      };
+      return { rect, free: !rule.clear || isFree(rect, layout, feet, self, rule) };
     });
   }
 
@@ -114,10 +117,16 @@ export function createRules(room, furniture) {
     const pairs = [];
     const checks = [];
     let penalty = 0;
-    const add = (key, id, ok, weight, good, bad) => {
-      checks.push({ key, id, ok, text: ok ? good : bad });
+    const add = (key, piece, ok, weight, good, bad) => {
+      checks.push({ key, id: piece ? keyOf(piece) : null, ok, text: ok ? good : bad });
       if (!ok) penalty += weight;
     };
+    /** With two wardrobes, say which one: "Wardrobe 2: something blocks the wardrobe doors". */
+    const kinds = layout.map(p => p.id);
+    const say = (p, text) =>
+      p.name || kinds.indexOf(p.id) !== kinds.lastIndexOf(p.id)
+        ? `${nameOf(p)}: ${text[0].toLowerCase()}${text.slice(1)}`
+        : text;
 
     const occupied = layout.map(p => (item(p.id).occupies ? zoneRect(p, item(p.id).occupies) : null));
     for (let i = 0; i < feet.length; i++) {
@@ -131,18 +140,21 @@ export function createRules(room, furniture) {
         pairs.push([i, j]);
         penalty += 2 + 5 * area(feet[i], zone);
       });
-      if (!inside(feet[i], 1.5)) penalty += 6;
+      if (!inside(feet[i], 1.5)) {
+        penalty += 6;
+        checks.push({ key: 'inside', id: keyOf(layout[i]), ok: false, text: `${the(layout[i])} is too big for the room` }); // prettier-ignore
+      }
     }
 
     const inDoor = feet.findIndex(f => overlaps(f, room.doorSwing, 2));
-    const doorId = inDoor < 0 ? null : layout[inDoor].id;
+    const atDoor = layout[inDoor];
     add(
       'door',
-      doorId,
-      inDoor < 0,
+      atDoor,
+      !atDoor,
       4,
       'The door opens fully',
-      doorId && `${the(doorId)} is in the way of the door`,
+      atDoor && `${the(atDoor)} is in the way of the door`,
     );
 
     const canReach = walkFrom(feet, body);
@@ -179,7 +191,7 @@ export function createRules(room, furniture) {
           const at = stripAt(room.size, room.socket.wall, room.socket.at, room.socket.at, 1);
           ok &&= overlaps(grow(feet[i], rule.nearSocket), grow(at, 1));
         }
-        add(rule.key, p.id, ok, rule.weight, rule.ok, rule.bad);
+        add(rule.key, p, ok, rule.weight, say(p, rule.ok), say(p, rule.bad));
       }
       const back = backVector(p);
       if (back) {
@@ -189,26 +201,21 @@ export function createRules(room, furniture) {
         if (gap > 8)
           checks.push({
             key: 'back',
-            id: p.id,
+            id: keyOf(p),
             ok: false,
-            text: `${the(p.id)} should stand with its back to a wall`,
+            text: `${the(p)} should stand with its back to a wall`,
           });
       }
     });
 
     if (room.windowStrips.length) {
-      const inWindow = layout.findIndex(
-        (p, i) => item(p.id).tall && room.windowStrips.some(s => overlaps(feet[i], s, 6)),
+      const inFront = layout.find(
+        (p, i) =>
+          item(p.id).tall &&
+          room.windowStrips.some(s => sizeOf(p).h > s.sill && overlaps(feet[i], s.rect, 6)),
       );
-      const id = inWindow < 0 ? null : layout[inWindow].id;
-      add(
-        'window',
-        id,
-        inWindow < 0,
-        1.4,
-        'Nothing tall blocks the window',
-        id && `${the(id)} stands in front of the window`,
-      );
+      const windows = room.windowStrips.length > 1 ? 'a window' : 'the window';
+      add('window', inFront, !inFront, 1.4, `Nothing tall blocks ${windows}`, inFront && `${the(inFront)} stands in front of ${windows}`); // prettier-ignore
     }
     return { overlaps: pairs, checks, penalty, ok: !pairs.length && checks.every(c => c.ok) };
   }

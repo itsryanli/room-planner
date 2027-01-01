@@ -1,4 +1,6 @@
 // Finding good layouts: simulated annealing over positions and quarter turns, and the best spots for one piece.
+import { overlaps } from './furniture.js';
+import { keyOf, withKeys } from './pieces.js';
 import { SEARCH_WALKWAY } from './rules.js';
 
 const copy = layout => layout.map(p => ({ ...p }));
@@ -8,12 +10,12 @@ export function createSearch(room, furniture, rules) {
   const { item, halfOf, footprint, backVector } = furniture;
   const { check, clampInside, pushBack } = rules;
   const cost = (layout, value) => check(layout, SEARCH_WALKWAY).penalty - value(layout);
-  const locked = (layout, lock) => new Set(lock ?? layout.filter(p => item(p.id).anchored).map(p => p.id));
+  const locked = (layout, lock) => new Set(lock ?? layout.filter(p => item(p.id).anchored).map(keyOf));
 
   /**
    * @param {object[]} start any layout, even one where everything overlaps
    * @param {(layout) => number} value the part that is not about fitting, such as airflow. Larger is better.
-   * @param {string[]} lock ids that stay put. By default the pieces marked `anchored` in furniture.json.
+   * @param {string[]} lock keys of the pieces that stay put. By default the pieces marked `anchored` in furniture.json.
    */
   function search(
     start,
@@ -24,7 +26,7 @@ export function createSearch(room, furniture, rules) {
     let currentCost = cost(current, value);
     let best = current;
     let bestCost = currentCost;
-    const movable = current.map((_, i) => i).filter(i => !fixed.has(current[i].id));
+    const movable = current.map((_, i) => i).filter(i => !fixed.has(keyOf(current[i])));
     const anyOf = list => list[Math.floor(random() * list.length)];
 
     for (let n = 0; n < iterations && movable.length; n++) {
@@ -80,7 +82,7 @@ export function createSearch(room, furniture, rules) {
     let worth = value(current);
     for (let round = 0; round < 2; round++)
       for (let i = 0; i < current.length; i++) {
-        if (fixed.has(current[i].id)) continue;
+        if (fixed.has(keyOf(current[i]))) continue;
         const f = footprint(current[i]);
         const moves = [
           [-f[0], 0],
@@ -125,6 +127,7 @@ export function createSearch(room, furniture, rules) {
         .checks.filter(c => !c.ok)
         .map(id),
     );
+    const others = layout.filter((_, k) => k !== i).map(footprint);
     const found = [];
     for (let rot = 0; rot < 4; rot++) {
       const [a, b] = halfOf({ ...piece, rot });
@@ -136,6 +139,8 @@ export function createSearch(room, furniture, rules) {
         for (let k = 0; k <= nx; k++) {
           if (back && (back[0] > 0 ? k < nx : back[0] < 0 ? k : back[1] > 0 ? j < nz : j)) continue;
           const spot = { ...piece, rot, x: a + ((W - 2 * a) * k) / nx, z: b + ((D - 2 * b) * j) / nz };
+          const f = footprint(spot);
+          if (overlaps(f, room.doorSwing, 2) || others.some(o => overlaps(f, o, 1))) continue; // cheap test first
           const next = layout.map((p, n) => (n === i ? spot : p));
           const c = check(next);
           const fresh = c.checks.filter(q => !q.ok && !already.has(id(q)));
@@ -156,21 +161,26 @@ export function createSearch(room, furniture, rules) {
   }
 
   /**
-   * A layout for a list of furniture ids, from nothing. Anchored pieces (the desk) are placed first, where they
-   * break the fewest rules, which puts them by the socket. The rest is searched `tries` times and the best kept.
+   * A layout for a list of furniture, from nothing. An entry is an id, or { id, name?, w?, d?, h? }.
+   * Anchored pieces (desks) are placed first, one after the other, where they break the fewest rules, which
+   * puts them by the socket. The rest is searched `tries` times and the best kept.
    */
   function layoutFor(items, { tries = 3, ...settings } = {}) {
-    const start = items.map(id => ({ id, x: W / 2, z: D / 2, rot: 0 }));
+    const start = withKeys(
+      items.map(i => ({ ...(typeof i === 'string' ? { id: i } : i), x: W / 2, z: D / 2, rot: 0 })),
+    );
+    const placed = [];
     for (const p of start.filter(q => item(q.id).anchored)) {
       let least = Infinity;
       for (let rot = 0; rot < 4; rot++)
         for (let k = 0; k <= 24; k++) {
           const q = clampInside(pushBack({ ...p, rot, x: (W * k) / 24, z: (D * k) / 24 }));
-          const { penalty } = check([q]);
+          const { penalty } = check([...placed, q]);
           if (penalty >= least) continue;
           least = penalty;
           Object.assign(p, q);
         }
+      placed.push(p);
     }
     const found = Array.from({ length: tries }, () => search(start, settings));
     return found.sort((a, b) => a.cost - b.cost)[0].layout;

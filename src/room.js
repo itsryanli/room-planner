@@ -83,7 +83,10 @@ export function prepareRoom(raw, fans) {
     /** Where a person stands after walking in. */
     entry: [(entry[0] + entry[1]) / 2, (entry[2] + entry[3]) / 2],
     /** Floor in front of each window that tall furniture should leave open. */
-    windowStrips: windows.map(w => stripAt(size, w.wall, w.from + 2, w.to - 2, 60)),
+    windowStrips: windows.map(w => ({
+      rect: stripAt(size, w.wall, w.from + 2, w.to - 2, 60),
+      sill: w.sill ?? 90,
+    })),
     /** Solid boxes that never move: drawn-back curtains. */
     fixtures: windows.filter(w => w.curtains).flatMap(w => curtainBoxes(size, w)),
   };

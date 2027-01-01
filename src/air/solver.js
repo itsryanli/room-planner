@@ -84,6 +84,6 @@ export class Air {
 
   /** Raw speed at every probe of a layout: { pillow: 2.1, chair: 1.9, ... }. */
   probe(layout) {
-    return Object.fromEntries(this.furniture.probes(layout).map(p => [p.key, this.speedIn(p.box)]));
+    return Object.fromEntries(this.furniture.probes(layout).map(p => [p.id, this.speedIn(p.box)]));
   }
 }
