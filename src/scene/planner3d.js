@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { keyOf } from '../pieces.js';
+import { lookAt, lookFrom } from '../sun.js';
 import { createAirView } from './airview.js';
 import { buildShell } from './shell.js';
 import { createSunView } from './sunview.js';
@@ -16,6 +17,9 @@ const TEXTURE_OF = {
 }; // prettier-ignore
 const TOP_FOV = 24;
 const BUTTON_BAR = 56; // px kept clear above the room in the top view
+// Furniture in daylight, compared with the lamps its light map was made for: dimmer, and warm from the walls.
+const DIM = 0.42;
+const TINT = new THREE.Color(1.14, 1, 0.84);
 
 // Baked light only covers diffuse light, so reflections are dimmed where the light map is dark.
 const chunk = THREE.ShaderChunk;
@@ -60,6 +64,9 @@ export async function createPlanner({
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.52;
   renderer.localClippingEnabled = true;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#2a1812');
   const camera = new THREE.PerspectiveCamera(TOP_FOV, 1, 0.2, 60);
@@ -116,22 +123,33 @@ export async function createPlanner({
   const shell = buildShell(room, textures);
   scene.add(shell.group);
 
+  const coats = []; // furniture materials: [material, its own colour, what lights it, how much under the lamps]
+  const coat = (m, lit, full) => {
+    m[lit] = full;
+    coats.push([m, m.color.clone(), lit, full]);
+    return m;
+  };
   /** For furniture that the baked light doesn't cover. Without a glow of its own it would be black. */
-  const glow = m => Object.assign(m, { emissive: m.color, emissiveMap: m.map, emissiveIntensity: 0.6 });
+  const glow = m =>
+    coat(Object.assign(m, { emissive: m.color, emissiveMap: m.map }), 'emissiveIntensity', 0.6);
   const models = {};
   const ready = new Set(); // several meshes can share a material
   for (const node of [gltf, ownModels].flatMap(file => [...(file?.scene.children ?? [])])) {
     models[node.name] = node;
     node.traverse(mesh => {
       const m = mesh.material;
-      if (!mesh.isMesh || ready.has(m)) return;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = m.name !== 'clear';
+      mesh.receiveShadow = true;
+      if (ready.has(m)) return;
       ready.add(m);
       m.map ??= textures[TEXTURE_OF[m.name]] ?? null;
       if (m.map) m.map.anisotropy = 8;
       m.side = m.name === 'clear' || m.name === 'leaf' ? THREE.DoubleSide : THREE.FrontSide;
       if (m.name === 'clear') Object.assign(m, { transparent: true, depthWrite: false });
       if (!mesh.geometry.hasAttribute('uv1')) glow(m);
-      else if (m.metalness <= 0.9) Object.assign(m, { lightMap: furnitureLight, lightMapIntensity: Math.PI });
+      else if (m.metalness <= 0.9)
+        coat(Object.assign(m, { lightMap: furnitureLight }), 'lightMapIntensity', Math.PI);
     });
   }
 
@@ -198,7 +216,9 @@ export async function createPlanner({
     const part = models[node].clone();
     const lit = [];
     part.traverse(mesh => {
-      if (mesh.isMesh) lit.push((mesh.material = mesh.material.clone()));
+      if (!mesh.isMesh) return;
+      const { color } = mesh.material; // the same object, so that it changes with the daylight
+      lit.push((mesh.material = Object.assign(mesh.material.clone(), { color })));
     });
     const opacity = { value: 0 };
     const holder = new THREE.Group();
@@ -219,6 +239,7 @@ export async function createPlanner({
         material,
       );
       mesh.position.set((x0 + x1) / 200, (y0 + y1) / 200, (z0 + z1) / 200);
+      mesh.castShadow = mesh.receiveShadow = true;
       mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), edges));
       g.add(mesh);
     }
@@ -272,7 +293,7 @@ export async function createPlanner({
 
   const airView = createAirView(room, grid, { streaks: smallScreen ? 480 : 900 });
   const sunView = createSunView(room);
-  scene.add(airView.group, sunView.mesh);
+  scene.add(airView.group, sunView.group);
 
   // ---------------------------------------------------------------- state
   let layout = [];
@@ -286,7 +307,28 @@ export async function createPlanner({
   let flight = null; // camera move in progress
   let spots = [];
   let drag = null;
+  let daylight = null; // { direction, level, sky } once it is known where the sun is
+  let brightness = 1; // of the furniture, where 1 is under the lamps
   const redraw = () => (framesLeft = 3);
+  /** For when furniture or the sun has moved: the shadows are worked out again too. */
+  const recast = () => {
+    renderer.shadowMap.needsUpdate = true;
+    redraw();
+  };
+  /** Turn on daylight with the sun view, and the lamps without it. */
+  function light() {
+    const day = overlay === 'sun' ? daylight : null;
+    brightness = day ? DIM * day.level : 1;
+    sunView.group.visible = !!day;
+    shell.setDaylight(day);
+    scene.environmentIntensity = day ? 0.12 : 0.3;
+    for (const [m, color, lit, full] of coats) {
+      m[lit] = full * brightness;
+      m.color.copy(color);
+      if (day) m.color.multiply(TINT);
+    }
+    recast();
+  }
   controls.addEventListener('change', redraw);
   controls.addEventListener('start', () => (flight = null));
 
@@ -321,6 +363,30 @@ export async function createPlanner({
       fov: 40,
     };
   }
+  /** From inside the room, just under the ceiling: there the light on the walls shows best. */
+  function insidePose() {
+    const tall = layout.filter(p => sizeOf(p).h > 150).map(p => furniture.footprint(p));
+    const taken = ([x, z]) => tall.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+    const [x, z] = lookFrom(room, daylight.direction, taken);
+    const wider = Math.max(1, Math.min(1.5, 4 / 3 / camera.aspect)); // on a narrow screen
+    return {
+      position: new THREE.Vector3(x, Math.min(220, room.h - 30), z).divideScalar(100),
+      target: new THREE.Vector3(...lookAt(room, daylight.direction)).divideScalar(100),
+      fov: (Math.atan(wider * Math.tan((74 * Math.PI) / 360)) * 360) / Math.PI,
+    };
+  }
+  /** Take the camera to the best place for what is shown. */
+  function moveCamera() {
+    const to = fromAbove ? topPose() : overlay === 'sun' && daylight ? insidePose() : sidePose();
+    if (calm || !running) setPose(to);
+    else
+      flight = {
+        from: { position: camera.position.clone(), target: controls.target.clone(), fov: camera.fov },
+        to,
+        k: 0,
+      };
+    redraw();
+  }
   function setPose({ position, target, fov }) {
     camera.position.copy(position);
     controls.target.copy(target);
@@ -344,16 +410,15 @@ export async function createPlanner({
       if (!slide) continue;
       slide.holder.position.x = slide.side * slide.distance * slide.at;
       slide.opacity.value = slide.at;
-      for (const m of slide.lit) m.lightMapIntensity = Math.PI * (0.35 + 0.65 * slide.at);
+      for (const m of slide.lit) m.lightMapIntensity = Math.PI * (0.35 + 0.65 * slide.at) * brightness;
     }
     const flatView = fromAbove && !flight;
     // from above, the near plane cuts away everything from the fan blades up
     camera.near = flatView ? Math.max(0.2, camera.position.y - room.fan.bladeHeight / 100 + 0.045) : 0.2;
     camera.updateProjectionMatrix();
     shell.fan.visible = !flatView;
-    fanRing.visible = flatView;
+    fanRing.visible = flatView && overlay !== 'sun';
     airView.group.visible = overlay === 'air' && airView.ready;
-    sunView.mesh.visible = overlay === 'sun';
     selected.show(layout[current] ? footprint(layout[current]) : null, 0.02);
     renderer.render(scene, camera);
     placeLabels(flatView);
@@ -410,7 +475,7 @@ export async function createPlanner({
       const { group: g, slide } = pieceOf(p);
       if (slide && Math.abs(slide.target - slide.at) > 0.001) {
         slide.at += (slide.target - slide.at) * approach(dt, 5);
-        redraw();
+        recast();
       }
       const dx = p.x / 100 - g.position.x;
       const dz = p.z / 100 - g.position.z;
@@ -418,13 +483,13 @@ export async function createPlanner({
         const f = drag?.moved && layout[drag.index] === p ? 1 : approach(dt, 11);
         g.position.x += dx * f;
         g.position.z += dz * f;
-        redraw();
+        recast();
       }
       const angle = (p.rot * Math.PI) / 2;
       const turn = Math.atan2(Math.sin(angle - g.rotation.y), Math.cos(angle - g.rotation.y));
       if (Math.abs(turn) > 0.002) {
         g.rotation.y += turn * approach(dt, 14);
-        redraw();
+        recast();
       } else g.rotation.y = angle;
     }
     if (overlay === 'air' && airView.ready && !calm) {
@@ -549,7 +614,7 @@ export async function createPlanner({
         group.rotation.y = (p.rot * Math.PI) / 2;
       }
       for (const piece of pieces.values()) piece.group.visible = shown.has(piece);
-      redraw();
+      recast();
     },
     select(i) {
       current = i;
@@ -597,15 +662,17 @@ export async function createPlanner({
       airView.setField(field, scale);
       redraw();
     },
-    /** Hours of sun per cell of the plan, and how many hours get the strongest colour. */
-    setSun(map, full) {
-      sunView.paint(map, full);
-      redraw();
+    /** Where the sun is, as a direction from src/sun.js. */
+    setSun(direction) {
+      daylight = { direction, ...sunView.set(direction) };
+      light();
     },
-    /** What is drawn over the room: 'air', 'sun' or null. */
+    /** What is shown in the room: 'air', 'sun' or null. */
     showOverlay(name) {
+      const moves = !fromAbove && (name === 'sun') !== (overlay === 'sun'); // each has its own place to look from
       overlay = name;
-      redraw();
+      light();
+      if (moves) moveCamera();
     },
     /** Slide out the part of a bed that slides, to its left (-1) or right (1). */
     slideOut(p, out, side) {
@@ -615,15 +682,7 @@ export async function createPlanner({
     lookFromAbove(above) {
       fromAbove = above;
       setTouch();
-      const to = above ? topPose() : sidePose();
-      if (calm || !running) setPose(to);
-      else
-        flight = {
-          from: { position: camera.position.clone(), target: controls.target.clone(), fov: camera.fov },
-          to,
-          k: 0,
-        };
-      redraw();
+      moveCamera();
     },
     setColors: colors => (shell.setColors(colors), redraw()),
     toScreen: (x, y, z) => toScreen(x / 100, y / 100, z / 100),

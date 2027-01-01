@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { prepareRoom, topBearing } from '../src/room.js';
 import {
-  hoursAt,
+  brightest,
   hoursOn,
+  litUpTo,
+  lookAt,
+  lookFrom,
   openParts,
   sunAt,
   sunDirection,
-  sunGrid,
-  sunMap,
   sunMoments,
   sunlitBy,
   windowTimes,
@@ -155,20 +156,20 @@ describe('sun through a window', () => {
     ['bottom', 225, ['......', '......', '......', '......', '......', '......', '..##..', '.##...']],
     ['left', 225, ['##....', '#.....']],
   ])('draws the light from a window in the %s wall on the right side', (wall, bearing, drawing) => {
-    const room = { size, windows: [{ wall, from: 40, to: 140, sill: 90, head: 210 }] };
-    const sun = [{ direction: from(Math.atan(Math.SQRT1_2) / (Math.PI / 180), bearing) }];
-    const map = sunMap(room, sun, { nx: 6, nz: 8, cx: 50, cz: 50 });
-    const rows = Array.from({ length: 8 }, (_, z) => [...map.slice(z * 6, z * 6 + 6)]);
+    const window = { wall, from: 40, to: 140, sill: 90, head: 210 };
+    const sun = from(Math.atan(Math.SQRT1_2) / (Math.PI / 180), bearing);
+    const sign = (x, z) => (sunlitBy([50 * x + 25, 90, 50 * z + 25], sun, [window], size) < 0 ? '.' : '#');
+    const rows = Array.from({ length: 8 }, (_, z) => [0, 1, 2, 3, 4, 5].map(x => sign(x, z)).join(''));
     const empty = Array(8 - drawing.length).fill('......');
-    expect(rows.map(row => row.map(v => (v ? '#' : '.')).join(''))).toEqual([...drawing, ...empty]);
+    expect(rows).toEqual([...drawing, ...empty]);
   });
 
   it('says none only for a place that gets no sun on any part of it', () => {
     const chair = [155, 220, 75, 130, 217, 292];
-    const middle = [187.5, 102.5, 254.5];
+    const middle = [187.5, 187.5, 102.5, 102.5, 254.5, 254.5];
     const room = prepareRoom({ ...example, sun: { wall: 'right', bearing: 180, ...london } }, fans);
     const moments = sunMoments(room.sun, 3, { year: 2027 });
-    expect(hoursAt(middle, moments, openParts(room), room.size)).toBe(0);
+    expect(hoursOn(middle, moments, openParts(room), room.size)).toBe(0);
     expect(hoursOn(chair, moments, openParts(room), room.size)).toBeGreaterThan(1.5);
     expect(hoursOn(chair, moments, [], room.size)).toBe(0);
   });
@@ -194,27 +195,25 @@ describe('sun through a window', () => {
       }
     }
   });
-  it('is strongest near the window, and curtains take some of it', () => {
+  it('lasts longest near the window, and curtains take some of it', () => {
     const room = roomFacing(270);
     const moments = sunMoments(room.sun, 3, { year: 2027 });
-    const at = (x, openParts_) => hoursAt([x, 60, 95], moments, openParts_, room.size);
-    const bare = openParts({ windows: room.windows.map(w => ({ ...w, curtains: false })) });
-    expect(at(320, openParts(room))).toBeGreaterThan(at(60, openParts(room)));
-    expect(sumOf(sunMap(room, moments, sunGrid(room)))).toBeGreaterThan(0);
-    expect(bare[0].to - bare[0].from).toBeGreaterThan(openParts(room)[0].to - openParts(room)[0].from);
+    const hours = (x, windows) => hoursOn([x, x, 60, 60, 95, 95], moments, openParts({ windows }), room.size);
+    const bare = room.windows.map(w => ({ ...w, curtains: false }));
+    expect(hours(320, room.windows)).toBeGreaterThan(hours(60, room.windows));
+    expect(hours(60, room.windows)).toBeGreaterThan(0);
+    expect(openParts({ windows: bare })[0]).toMatchObject({ from: 20, to: 170 });
+    expect(openParts(room)[0]).toMatchObject({ from: 59, to: 131 });
   });
-  it('keeps the map small in a big room', () => {
-    expect(sunGrid({ w: 340, d: 350 })).toEqual({ nx: 68, nz: 70, cx: 5, cz: 5 });
-    const { nx, nz } = sunGrid({ w: 700, d: 700 });
-    expect(nx * nz).toBeLessThan(5200);
-  });
-  it('has smooth edges at one moment, and still covers the same floor', () => {
-    const room = roomFacing(270);
-    const afternoon = sunMoments(room.sun, 3, { year: 2027 }).filter(m => m.hour === 16);
-    const [rough, smooth] = [1, 4].map(fine => sunMap(room, afternoon, sunGrid(room), fine));
-    expect(new Set(rough)).toEqual(new Set([0, Math.fround(1 / 6)])); // each moment stands for 10 minutes
-    expect(smooth.some(v => v > 0.04 && v < 0.13)).toBe(true);
-    expect(Math.abs(sumOf(smooth) / sumOf(rough) - 1)).toBeLessThan(0.1);
+  it('is kept off a chair by a wardrobe in between, but not by a low chest', () => {
+    const chair = [100, 140, 45, 45, 130, 170];
+    const sun = [{ direction: from(20, 90) }];
+    const between = height => [[200, 250, 0, height, 80, 220]];
+    expect(hoursOn(chair, sun, openings, size)).toBeCloseTo(1 / 6);
+    expect(hoursOn(chair, sun, openings, size, between(50))).toBeCloseTo(1 / 6);
+    expect(hoursOn(chair, sun, openings, size, between(240))).toBe(0);
+    const behind = [[10, 60, 0, 240, 80, 220]];
+    expect(hoursOn(chair, sun, openings, size, behind)).toBeCloseTo(1 / 6);
   });
   it('adds up where the sun sets after midnight', () => {
     const oulu = { lat: 65, lon: 25.5, timeZone: 'Europe/Helsinki' };
@@ -223,14 +222,92 @@ describe('sun through a window', () => {
     const minutes = moments.map(m => Math.round(m.hour * 60));
     expect([minutes[0], minutes.at(-1)]).toEqual([140, 20]); // an almanac says 2:19 to 0:21 the next night
     expect(windowTimes(room, moments)[0]).toHaveLength(2); // early and late, not through the night
-    expect(Math.max(...sunMap(room, moments, sunGrid(room)))).toBeLessThan(12);
   });
   it('never comes through a window that faces away from it all day', () => {
     const room = prepareRoom({ ...example, sun: { wall: 'right', bearing: 0, ...london } }, fans);
     const moments = sunMoments(room.sun, 12, { year: 2027 });
     expect(moments.length).toBeGreaterThan(30);
     expect(windowTimes(room, moments)).toEqual([[]]);
-    expect(sumOf(sunMap(room, moments, sunGrid(room)))).toBe(0);
+    expect(hoursOn([0, room.w, 0, room.h, 0, room.d], moments, openParts(room), room.size)).toBe(0);
+  });
+
+  it('is shown first when most of it falls in', () => {
+    const shown = (bearing, month, place = quito, window = {}) => {
+      const windows = [{ ...example.windows[0], ...window }];
+      const room = prepareRoom({ ...example, windows, sun: { wall: 'right', bearing, ...place } }, fans);
+      const moments = sunMoments(room.sun, month, { year: 2027 });
+      return moments[brightest(moments, openParts(room))].hour;
+    };
+    expect(Math.abs(shown(270, 3) - 16.4)).toBeLessThan(0.4); // a west window, with the sun 30 degrees high
+    expect(Math.abs(shown(90, 3) - 8.4)).toBeLessThan(0.4);
+    expect(shown(270, 3, quito, { roof: 300 })).toBeGreaterThan(17); // the sun sets at 18:25
+    expect(shown(0, 12, london)).toBeCloseTo(12, 0); // never comes in, so midday
+    expect(brightest([], [])).toBe(0);
   });
 });
-const sumOf = map => map.reduce((a, b) => a + b, 0);
+
+describe('a roof or room outside a window', () => {
+  const from = (altitude, bearing) => sunDirection({ altitude, bearing }, 0);
+  const window = { wall: 'right', from: 100, to: 200, sill: 90, head: 210, roof: 100, roofHeight: 210 };
+  it('keeps a high sun off the top of the window', () => {
+    const top = (altitude, other) => Math.round(litUpTo({ ...window, ...other }, from(altitude, 90)));
+    expect([10, 45, 60].map(altitude => top(altitude))).toEqual([192, 110, 37]);
+    expect(top(45, { roof: 0 })).toBe(210);
+    expect(top(30, { roofHeight: 285 })).toBe(210); // its edge is higher up, like the floor of a balcony above
+    expect(litUpTo(window, from(10, 270))).toBe(0); // the sun is on the other side
+  });
+  it('leaves the rest of the window sunny', () => {
+    const size = { width: 300, length: 400, height: 260 };
+    const behind = height => sunlitBy([299, height, 150], from(45, 90), [window], size);
+    expect([100, 120, 200].map(behind)).toEqual([0, -1, -1]);
+  });
+  it('lets in the low evening sun only', () => {
+    const times = other => {
+      const windows = [{ ...example.windows[0], ...other }];
+      const room = prepareRoom({ ...example, windows, sun: { wall: 'right', bearing: 270, ...quito } }, fans);
+      return windowTimes(room, sunMoments(room.sun, 3, { year: 2027 }))[0][0];
+    };
+    expect(times({ roof: 300 }).to).toBe(times({}).to);
+    expect(times({ roof: 300 }).from).toBeCloseTo(16.9, 0); // when the sun is 21.8 degrees high
+    expect(times({}).from).toBeLessThan(12.7);
+  });
+});
+
+describe('the camera in the room', () => {
+  const room = (...walls) => ({
+    w: 300,
+    d: 420,
+    h: 260,
+    windows: walls.map(wall => ({ wall, from: 100, to: 200, sill: 90, head: 210 })),
+  });
+  const sunny = bearing => sunDirection({ altitude: 30, bearing }, 0);
+  it('stands away from the window, by the wall that the light moves away from', () => {
+    expect(lookFrom(room('right'), sunny(60))).toEqual([100, 30]); // the light falls towards the bottom wall
+    expect(lookFrom(room('right'), sunny(120))).toEqual([100, 390]);
+    expect(lookFrom(room('bottom'), sunny(150))).toEqual([270, 140]);
+    expect(lookFrom(room('bottom'), sunny(210))).toEqual([30, 140]);
+    expect(lookFrom(room('right'), sunny(240))).toEqual([100, 390]); // no sun in the window, same rule
+  });
+  it('goes by the window that gets most of the sun', () => {
+    expect(lookFrom(room('right', 'bottom'), sunny(210))).toEqual([30, 140]);
+    expect(lookFrom(room('right', 'bottom'), sunny(60))).toEqual([100, 30]);
+    expect(lookFrom(room('right', 'bottom'), sunny(150))).toEqual([270, 140]);
+  });
+  it('stands somewhere else if there is a wardrobe', () => {
+    const wardrobe = ([x, z]) => x === 100 && z === 30;
+    expect(lookFrom(room('right'), sunny(60), wardrobe)).toEqual([100, 390]);
+    expect(lookFrom(room('right'), sunny(60), ([x]) => x === 100)).toEqual([200, 30]);
+  });
+  it('looks at the window and where its light falls, without losing the rest of the room', () => {
+    const at = (wall, bearing, altitude = 30) =>
+      lookAt(room(wall), sunDirection({ altitude, bearing }, 0)).map(Math.round);
+    // the light goes from 150 cm up in the middle of the window to a spot on the floor 260 cm into the room
+    expect(at('right', 90)).toEqual([160, 95, 180]); // halfway is 170, 75, 150, and the middle 150, 115, 210
+    expect(at('left', 270)).toEqual([140, 95, 180]);
+    expect(at('top', 0)).toEqual([150, 95, 170]);
+    expect(at('bottom', 180)).toEqual([150, 95, 250]);
+    expect(at('right', 90, 10)[0]).toBe(150); // a low sun reaches the other wall
+    expect(at('right', 270)).toEqual([150, 115, 210]); // no sun in the window: just the middle of the room
+  });
+});
+const sumOf = list => list.reduce((a, b) => a + b, 0);

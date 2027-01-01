@@ -1,8 +1,10 @@
-// The "Direct sun" part under the plan: pick a month, and one time or the whole day, and see what the sun reaches.
-import { STEP, hoursOn, openParts, sunGrid, sunMap, sunMoments, windowTimes, zoneOffset } from './sun.js';
+// The "Direct sun" part under the plan: pick a month and a time of day to see the light in the room, and read how long
+// it stays.
+import { keyOf } from './pieces.js';
+import { brightest, hoursOn, litUpTo, openParts, sunMoments, windowTimes, zoneOffset } from './sun.js';
 
 const $ = id => document.getElementById(id);
-const FULL = 4; // hours of sun in a day that get the strongest colour
+const DUSK = [0, -0.04, -1]; // for a day on which the sun doesn't rise
 
 /** 15.5 as 15:30. */
 export function clock(hour) {
@@ -27,7 +29,7 @@ const lines = (list, texts) =>
   list.replaceChildren(...texts.map(t => Object.assign(document.createElement('li'), { textContent: t })));
 
 /**
- * @param {(map: Float32Array, full: number) => void} o.paint draws hours of sun on the plan
+ * @param {(direction: number[]) => void} o.paint lights the room from there
  * @returns {{ setLayout(layout): void }} call it when furniture moves
  */
 export function createSunPanel({ room, furniture, paint }) {
@@ -41,10 +43,9 @@ export function createSunPanel({ room, furniture, paint }) {
   }
 
   const openings = openParts(room);
-  const grid = sunGrid(room);
   let layout = [];
   let moments = [];
-  let wholeDay = true;
+  let chosen = null; // the hour someone picked, which then stays the same in every month
   for (let month = 0; month < 12; month++)
     $('sun-month').append(
       new Option(new Date(2000, month).toLocaleString('en', { month: 'long' }), month + 1),
@@ -57,10 +58,9 @@ export function createSunPanel({ room, furniture, paint }) {
       : `Times are by the clock in ${timeZone.replaceAll('_', ' ')}.`;
 
   function setMonth() {
-    const hour = moments[$('sun-time').value]?.hour ?? 12;
     moments = sunMoments(room.sun, Number($('sun-month').value));
     $('sun-time').max = Math.max(0, moments.length - 1);
-    $('sun-time').value = closest(moments, hour);
+    $('sun-time').value = chosen === null ? brightest(moments, openings) : closest(moments, chosen);
     const times = windowTimes(room, moments).map((spans, i) => {
       const when = spans.map(s => `${clock(s.from)} to ${clock(s.to)}`).join(' and ');
       return `Window ${i + 1}, ${room.windows[i].wall} wall: ${when || 'no direct sun'}`;
@@ -71,27 +71,29 @@ export function createSunPanel({ room, furniture, paint }) {
   }
   function draw() {
     const now = moments[$('sun-time').value];
-    $('sun-day').setAttribute('aria-pressed', wholeDay);
-    $('sun-clock').textContent = wholeDay || !now ? '' : clock(now.hour);
-    $('sun-time').setAttribute('aria-valuetext', now ? clock(now.hour) : '');
-    if (wholeDay || !now) paint(sunMap(room, moments, grid), FULL);
-    else paint(sunMap(room, [now], grid, 4), STEP / 60);
+    const time = now ? clock(now.hour) : '';
+    $('sun-clock').textContent = time;
+    $('sun-time').setAttribute('aria-valuetext', time);
+    $('sun-now').textContent = now ? whereIs(now.direction) : '';
+    paint(now?.direction ?? DUSK);
+  }
+  function whereIs(direction) {
+    if (!openings.some(o => litUpTo(o, direction) > o.sill)) return 'The sun does not reach a window now.';
+    const degrees = Math.max(0, Math.round((Math.asin(direction[1]) * 180) / Math.PI));
+    return `The sun comes in, ${degrees}° above the horizon.`;
   }
   function drawPlaces() {
-    const places = furniture
-      .probes(layout)
-      .map(({ label, box }) => `${label}: ${duration(hoursOn(box, moments, openings, room.size))}`);
+    const places = furniture.probes(layout).map(({ label, box, piece }) => {
+      const others = furniture.boxes(layout.filter(p => keyOf(p) !== piece)).filter(b => !b[6]); // solid ones
+      return `${label}: ${duration(hoursOn(box, moments, openings, room.size, others))}`;
+    });
     $('sun-lead').hidden = !places.length;
     lines($('sun-places'), places);
   }
 
   $('sun-month').onchange = setMonth;
   $('sun-time').oninput = () => {
-    wholeDay = false;
-    draw();
-  };
-  $('sun-day').onclick = () => {
-    wholeDay = true;
+    chosen = moments[$('sun-time').value]?.hour ?? chosen;
     draw();
   };
   setMonth();

@@ -177,6 +177,9 @@ header p {
   color: #fff;
   padding: 6px 12px;
 }
+.on-stage:not([aria-pressed='true']):hover {
+  background: #3b251cd9;
+}
 .left,
 .right {
   position: absolute;

@@ -37,7 +37,7 @@ A small room with nine pieces often starts with one thing that doesn't fit. In a
 ## 5. Views from the original
 
 - **Light levels** at the desk and the pillow from the ceiling lamps.
-- **Shadows** from buildings, trees and tall furniture in the sunlight view, and a say for the sun in "Find the best layout".
+- **Shadows** from buildings and trees in the sunlight view, and a say for the sun in "Find the best layout".
 - **Colour schemes.** `SCHEMES` in `src/room.js` and `setColors()` in the 3D view exist, but nothing in the page uses them yet.
 - **Walk through** at eye height.
 - **Open windows and doors** in the airflow.

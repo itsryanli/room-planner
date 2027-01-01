@@ -55,8 +55,16 @@ describe('room files', () => {
     ],
     ['a window through the ceiling', [{ ...window, head: 400 }], /between the floor and the ceiling/],
     ['nine windows', Array(9).fill(window), /up to 8 windows/],
+    ['a roof outside without a size', [{ ...window, roof: NaN }], /roof outside window 1 has to stick out/],
+    ['a roof outside below the window', [{ ...window, roof: 50, roofHeight: 80 }], /edge above the bottom/],
   ])('explains %s', (_, windows, message) => {
     expect(validateRoom({ ...example, windows }).join('. ')).toMatch(message);
+  });
+
+  it('takes a roof or room outside a window', () => {
+    const fits = other => validateRoom({ ...example, windows: [{ ...window, ...other }] });
+    expect(fits({ roof: 120, roofHeight: 285 })).toEqual([]);
+    expect(fits({ roof: 300 })).toEqual([]); // its edge is then as high as the window
   });
 
   it('reads a window the way people measure it, and back', () => {
@@ -67,6 +75,8 @@ describe('room files', () => {
       start: 20.1,
       width: 120.2,
     });
+    const covered = { ...example.windows[0], roof: 300, roofHeight: 200 };
+    expect(fromTape(toTape(covered))).toEqual(covered);
   });
   it('puts a new window on a wall that is still empty', () => {
     expect(newWindow(example)).toMatchObject({ wall: 'top', from: 120, to: 220 });

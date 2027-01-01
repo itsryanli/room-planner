@@ -39,10 +39,14 @@ export function validateRoom(raw) {
   else bad.push('The door is missing');
   if (windows.length > MAX_WINDOWS) bad.push(`A room can have up to ${MAX_WINDOWS} windows`);
   windows.forEach((w, i) => {
-    const { sill = 90, head = 210 } = w;
+    const { sill = 90, head = 210, roof = 0, roofHeight = head } = w;
     opening(w, `Window ${i + 1}`);
     if (!(sill >= 0 && head > sill && head <= size.height))
       bad.push(`Window ${i + 1} has to fit between the floor and the ceiling`);
+    if (!(roof >= 0 && roof <= 1000 && roofHeight > sill && roofHeight <= 1000))
+      bad.push(
+        `The roof outside window ${i + 1} has to stick out 0 to 1000 cm, with its edge above the bottom of the window`,
+      );
   });
   const holes = [
     ...(door ? [{ name: 'the door', sill: 0, head: 205, ...door }] : []),

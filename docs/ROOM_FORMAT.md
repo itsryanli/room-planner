@@ -19,7 +19,7 @@ Draw the room as seen from above. `x` runs from the left wall to the right wall.
 | --- | --- | --- |
 | `size` | yes | Inside width (x), length (z) and ceiling height. 180 to 700 for the floor, 210 to 400 for the height. |
 | `door` | yes | The opening along its wall. `hinge` is the end it is hinged at: `from` or `to`. It opens into the room. |
-| `windows` | no | A list of up to 8. `sill` and `head` are the heights of the bottom and top edges, 90 and 210 if left out. Drawn-back curtains block some air. |
+| `windows` | no | A list of up to 8. `sill` and `head` are the heights of the bottom and top edges, 90 and 210 if left out. Drawn-back curtains block some air and sun. Something above the window outside, such as a roof, a balcony or an upper floor, keeps a high sun out: `roof` is how far it sticks out, and `roofHeight` how high its edge is above your floor, the same as `head` if left out. |
 | `socket` | no | The desk is asked to stand within 60 cm of it. |
 | `fan.x`, `fan.z` | yes | Middle of the fan. |
 | `fan.bladeHeight` | yes | Floor to blades. |

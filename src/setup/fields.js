@@ -9,6 +9,8 @@ export const number = value =>
     value: value ?? '',
   });
 
+export const tick = checked => Object.assign(document.createElement('input'), { type: 'checkbox', checked });
+
 /** A drop-down. Options are values, or [value, text] pairs. The first one is chosen if there is no value. */
 export function choice(options, value) {
   const select = document.createElement('select');

@@ -1,10 +1,8 @@
 // Where the sun is, and which parts of the room it reaches. No three.js in here, so it can be tested.
-// Assumes a clear sky with nothing outside the window. Furniture does not cast shadows.
+// Assumes a clear sky, and nothing outside but what the room file says.
 import { curtainWidth } from './room.js';
 
 const RAD = Math.PI / 180;
-/** Height the sun map is worked out and drawn at, cm: just above a bed or desk, so they don't hide it. */
-export const SUN_HEIGHT = 90;
 /** Minutes between two looks at the sun. Each stands for the 5 minutes before and after it. */
 export const STEP = 10;
 /** Degrees: the air bends the light, and the sun is up as soon as its upper edge is. */
@@ -67,13 +65,25 @@ export function sunMoments(sun, month, { year = new Date().getFullYear() } = {})
 
 /** The part of each window that lets light in: drawn-back curtains cover both ends. */
 export const openParts = room =>
-  room.windows.map(w => {
-    const cloth = w.curtains ? curtainWidth(w) : 0;
-    return { wall: w.wall, from: w.from + cloth, to: w.to - cloth, sill: w.sill ?? 90, head: w.head ?? 210 };
+  room.windows.map(({ wall, from, to, sill = 90, head = 210, curtains, roof = 0, roofHeight = head }) => {
+    const cloth = curtains ? curtainWidth({ from, to }) : 0;
+    return { wall, from: from + cloth, to: to - cloth, sill, head, roof, roofHeight };
   });
 
+const OUT = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] };
+/** How squarely the sun meets a wall from outside: 1 is head-on, and below 0 it is on the other side. */
+const facing = (wall, [dx, , dz]) => dx * OUT[wall][0] + dz * OUT[wall][1];
+
+/** How high up a window the sun shines, cm. A roof outside keeps a high sun off its top. 0 if it faces away. */
+export function litUpTo({ wall, head, roof, roofHeight }, direction) {
+  const towards = facing(wall, direction);
+  if (towards <= 0.02) return 0;
+  return roof ? Math.min(head, roofHeight - (roof * direction[1]) / towards) : head;
+}
+
 /** Which opening lets the sun reach a point [x, y, z] in cm, or -1. Follows the ray to the wall it leaves through. */
-export function sunlitBy([x, y, z], [dx, dy, dz], openings, { width, length }) {
+export function sunlitBy([x, y, z], direction, openings, { width, length }) {
+  const [dx, dy, dz] = direction;
   const tx = dx > 0 ? (width - x) / dx : dx < 0 ? -x / dx : Infinity;
   const tz = dz > 0 ? (length - z) / dz : dz < 0 ? -z / dz : Infinity;
   const side = tx < tz;
@@ -82,62 +92,111 @@ export function sunlitBy([x, y, z], [dx, dy, dz], openings, { width, length }) {
   const along = side ? z + t * dz : x + t * dx;
   const height = y + t * dy;
   return openings.findIndex(
-    o => o.wall === wall && along > o.from && along < o.to && height > o.sill && height < o.head,
+    o =>
+      o.wall === wall && along > o.from && along < o.to && height > o.sill && height < litUpTo(o, direction),
   );
 }
 
-/** Hours of direct sun at a point. */
-export const hoursAt = (point, moments, openings, size) =>
-  (STEP / 60) * moments.filter(m => sunlitBy(point, m.direction, openings, size) >= 0).length;
-
-/** Hours in which the sun reaches any part of a box [x0, x1, y0, y1, z0, z1]. Tries a point every 25 cm or less. */
-export function hoursOn([x0, x1, y0, y1, z0, z1], moments, openings, size) {
-  const across = (a, b) => {
-    const parts = Math.ceil((b - a) / 25);
-    return Array.from({ length: parts + 1 }, (_, i) => a + ((b - a) * i) / parts);
-  };
-  const points = across(x0, x1).flatMap(x => across(z0, z1).flatMap(z => [y0, y1].map(y => [x, y, z])));
-  const lit = m => points.some(p => sunlitBy(p, m.direction, openings, size) >= 0);
-  return (STEP / 60) * moments.filter(lit).length;
-}
-
-/** Cells for the sun map: 5 cm wide, or wider in a big room so there are never many more than 5,000. */
-export function sunGrid({ w, d }) {
-  const cell = Math.max(5, Math.sqrt((w * d) / 5000));
-  const nx = Math.ceil(w / cell);
-  const nz = Math.ceil(d / cell);
-  return { nx, nz, cx: w / nx, cz: d / nz };
+/** Is a box [x0, x1, y0, y1, z0, z1] between a point and the sun? */
+function shades(box, point, direction) {
+  let near = 0.01;
+  let far = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const a = (box[2 * i] - point[i]) / direction[i];
+    const b = (box[2 * i + 1] - point[i]) / direction[i];
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  return near < far;
 }
 
 /**
- * Hours of direct sun for every cell of the floor plan, row by row from the top wall.
- * @param {number} [fine] a cell is the average of fine × fine points, for smooth edges at a single moment
+ * Hours in which the sun reaches any part of a box [x0, x1, y0, y1, z0, z1]. Tries a point every 25 cm or less.
+ * @param {number[][]} [others] boxes of other furniture, which can stand in the way
  */
-export function sunMap(room, moments, { nx, nz, cx, cz }, fine = 1) {
-  const openings = openParts(room);
-  const map = new Float32Array(nx * nz);
-  if (openings.length)
-    for (let z = 0; z < nz * fine; z++)
-      for (let x = 0; x < nx * fine; x++) {
-        const point = [((x + 0.5) * cx) / fine, SUN_HEIGHT, ((z + 0.5) * cz) / fine];
-        const cell = Math.floor(z / fine) * nx + Math.floor(x / fine);
-        map[cell] += hoursAt(point, moments, openings, room.size) / fine ** 2;
-      }
-  return map;
+export function hoursOn([x0, x1, y0, y1, z0, z1], moments, openings, size, others = []) {
+  const across = (a, b) => {
+    const parts = Math.max(1, Math.ceil((b - a) / 25));
+    return Array.from({ length: parts + 1 }, (_, i) => a + ((b - a) * i) / parts);
+  };
+  const points = across(x0, x1).flatMap(x => across(z0, z1).flatMap(z => [y0, y1].map(y => [x, y, z])));
+  const lit = ({ direction }) =>
+    points.some(
+      p => sunlitBy(p, direction, openings, size) >= 0 && !others.some(b => shades(b, p, direction)),
+    );
+  return (STEP / 60) * moments.filter(lit).length;
 }
 
-const OUT = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] };
 /** When the sun shines on each window: a list of { from, to } in clock hours per window. */
 export const windowTimes = (room, moments) =>
-  room.windows.map(({ wall }) => {
-    const [ox, oz] = OUT[wall];
+  openParts(room).map(opening => {
     const half = STEP / 120;
     const spans = [];
     let open = null;
     for (const { hour, direction } of moments) {
-      if (direction[0] * ox + direction[2] * oz <= 0.02) open = null;
+      if (litUpTo(opening, direction) <= opening.sill) open = null;
       else if (open) open.to = hour + half;
       else spans.push((open = { from: hour - half, to: hour + half }));
     }
     return spans;
   });
+
+/** How much sun comes in through an opening. A low sun is weaker, because it shines through more air. */
+function sunThrough(opening, direction) {
+  const { wall, from, to, sill } = opening;
+  const height = Math.max(0, litUpTo(opening, direction) - sill);
+  const strength = 0.7 ** ((1 / Math.max(0.01, direction[1])) ** 0.678);
+  return (to - from) * height * facing(wall, direction) * strength;
+}
+
+/** Which of the moments to show first: when most sun comes in, or midday if none does. */
+export function brightest(moments, openings) {
+  const light = moments.map(({ direction }) =>
+    openings.reduce((sum, o) => sum + sunThrough(o, direction), 0),
+  );
+  const most = Math.max(...light);
+  return most > 0 ? light.indexOf(most) : Math.floor(moments.length / 2);
+}
+
+/** The window that most sun comes in through. */
+const sunniest = (room, direction) =>
+  openParts(room).reduce((a, b) => (sunThrough(b, direction) > sunThrough(a, direction) ? b : a));
+
+/**
+ * Where to stand to see the window and where its light falls, as [x, z] in cm: a third into the room from the far side,
+ * with your back to the wall that the light moves away from.
+ * @param {(place: number[]) => boolean} [taken] says if something tall stands there
+ */
+export function lookFrom(room, direction, taken = () => false) {
+  const { wall } = sunniest(room, direction);
+  const [ox, oz] = OUT[wall];
+  const thirds = length => [length / 3, (2 * length) / 3];
+  const ends = length => [30, length - 30];
+  const score = ([x, z]) => {
+    const [fromMiddleX, fromMiddleZ] = [x - room.w / 2, z - room.d / 2];
+    const across = fromMiddleX * ox + fromMiddleZ * oz < 0;
+    const sunSide = (ox ? fromMiddleZ * direction[2] : fromMiddleX * direction[0]) > 0;
+    return 4 * across + 2 * sunSide - 8 * taken([x, z]);
+  };
+  return (ox ? thirds : ends)(room.w)
+    .flatMap(x => (ox ? ends : thirds)(room.d).map(z => [x, z]))
+    .reduce((a, b) => (score(b) > score(a) ? b : a));
+}
+
+/** What to look at from there, as [x, y, z] in cm: between the middle of the room and the sunlight on its way in. */
+export function lookAt(room, direction) {
+  const middle = [room.w / 2, 115, room.d / 2];
+  const opening = sunniest(room, direction);
+  const { wall, from, to, sill } = opening;
+  const top = litUpTo(opening, direction);
+  if (top <= sill) return middle;
+  const along = (from + to) / 2;
+  const [x, z] = { top: [along, 0], right: [room.w, along], bottom: [along, room.d], left: [0, along] }[wall];
+  const start = [x, (sill + top) / 2, z];
+  const size = [room.w, room.h, room.d];
+  // it goes on until it meets the floor or a wall
+  const way = Math.min(
+    ...direction.map((d, i) => (Math.abs(d) < 1e-9 ? Infinity : (start[i] - (d > 0 ? 0 : size[i])) / d)),
+  );
+  return middle.map((m, i) => (m + start[i] - (direction[i] * way) / 2) / 2);
+}

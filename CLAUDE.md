@@ -40,7 +40,7 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/air/baseline.js` | Empty-room airflow: seed, speed scale and instant estimate |
 | `src/air/worker.js` | Runs the solver off the main thread. Messages are documented at the top. |
 | `src/sunpanel.js` | The "Direct sun" part under the plan |
-| `src/scene/` | three.js: `shell.js` builds the room, `airview.js` and `sunview.js` draw the air and the sun, `planner3d.js` handles furniture and dragging |
+| `src/scene/` | three.js: `shell.js` builds the room, `airview.js` draws the air, `sunview.js` lets the sun in, `planner3d.js` handles furniture and dragging |
 | `solver/lbm.c` | D3Q19 lattice Boltzmann solver, no libc |
 | `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. `places.json` has a rough place for each time zone and is made by `scripts/build-places.mjs`. |
 | `public/rooms/` | Room files. See `docs/ROOM_FORMAT.md`. |
@@ -67,6 +67,7 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 - **Walkways are checked on a 6 cm grid**, so results near the limit flicker. The search asks for 50 cm and the check for 46 cm, so a found layout still passes after small moves. Don't make them equal.
 - **three.js is pinned to 0.170.0.** `planner3d.js` patches a shader chunk so reflections fade where the baked light is dark. Check the furniture's look before upgrading.
 - **`furniture.glb`, its light map and its shadow sheet belong together.** They come from the same Blender run. Replacing one alone breaks the lighting. When optimising the model, keep the second UV set (`prune({ keepAttributes: true })` in gltf-transform).
+- **The walls on screen stop no sunlight.** They can only be seen from inside. `sunview.js` adds unseen ones 2 cm behind them that cast the shadows. So an opening has to be in both, and `tests/sunview.test.js` checks that the light falls where `sun.js` says.
 - Solver limits: 131,072 cells and 120 cells along x (`MAXN`, `MAXNX` in `lbm.c`). `createGrid` uses bigger cells in big rooms to stay under them.
 
 ## Privacy
