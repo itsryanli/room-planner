@@ -6,24 +6,27 @@ Rough order. Each item is meant to be small enough for one branch.
 
 The idea: take four photos, one from each corner, at chest height with the phone's 0.5x lens. Tap a few known points in each, and the planner works out where the camera stood. Then it can show the new layout from exactly the same place, as a before and after slider.
 
-This worked in the version this project grew out of, but as a Python script with points typed in by hand. It has to become a screen.
+This worked in the version this project grew out of, but as a Python script with points typed in by hand. It has to become a screen. What works out the cameras is there already: `findCameras()` in `src/photo/camera.js`. Nothing in the page uses it yet.
 
-1. **Load photos.** Keep them on the device: downscale to about 2000 px wide and store them in IndexedDB. Never upload them. Read the lens's 35 mm focal length from EXIF as a starting guess, then drop the EXIF, because it can hold the location.
-2. **Mark points.** Offer the points that `room.json` already gives: ceiling corners, door frame corners, window corners, lamps and the fan's hub. Also allow edges, by tapping two spots along a line where walls meet, because corners are often hidden behind furniture. A magnifier under the finger matters on a phone.
-3. **Solve.** Six numbers per photo (position and three angles), plus one focal length for all four. Use Levenberg-Marquardt with a soft loss, so one bad tap doesn't ruin the rest. Start each camera in its corner, 140 cm up, looking at the opposite corner. The camera looks along -z, and the angles are applied in the order yaw, pitch, roll.
+1. **Load photos.** Keep them on the device: downscale to about 2000 px wide and store them in IndexedDB. Never upload them. Drop the EXIF, because it can hold the location. Nothing in it is needed: the focal length is worked out from the marks.
+2. **Mark points.** Offer what `landmarksOf()` lists for the room: ceiling and floor corners, door and window corners, lamps, the fan's hub, and the edges where walls meet. An edge can be tapped anywhere along it, because corners are often hidden behind furniture. A magnifier under the finger matters on a phone.
+3. **Say what is wrong.** Solve again after every tap. That takes about 10 ms for four photos on a computer, and up to a second while one of them doesn't fit.
+   - Ask for six spots and two edges in each photo, spread out. A wrong tap was then named in 98% of made-up photos, and in 91% with five spots and no edges.
+   - Show the names of wrong marks. If the same one is wrong in several photos, the room was measured wrong there.
+   - If `within` is `Infinity`, the photo as a whole doesn't fit. Most likely the plan was held the wrong way round.
 4. **Show it.** Add the four views to the planner's camera and put a before and after slider on top.
 
 Done when:
 
-- made-up cameras with 1 px of noise come back within 2 cm and 0.5° (a unit test)
-- real photos fit within about 3 px on a 2016 px wide image (the old script averaged 1.3 px)
-- a wrong tap is pointed out by name, not just by a bad fit
+- real photos fit within about 3 px on a 2016 px wide image (the old script averaged 1.3 px). So far only made-up photos were tried.
+- a wrong tap is pointed out by name on the screen, not just by a bad fit
 
 Wide lenses bend straight lines near the edges. The old photos had this corrected by the phone. If others don't, add one distortion number (k1) to the solve.
 
 ## 2. A better setup form
 
 - Doors that open outwards or slide.
+- The height of the door (`door.head`) and where the lamps are. Only what was measured can be marked in a photo, and these are good spots.
 - Move the fan to the middle when the room size changes, unless it was set by hand.
 
 ## 3. More fans
