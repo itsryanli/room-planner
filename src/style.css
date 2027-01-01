@@ -297,6 +297,8 @@ dialog::backdrop {
   background: #0009;
 }
 dialog form,
+dialog[open],
+#add-kinds,
 #setup-fields {
   display: grid;
   gap: 14px;

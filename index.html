@@ -46,22 +46,28 @@
               <div class="row">
                 <button id="turn">Turn</button>
                 <button id="slide" aria-pressed="false"></button>
+                <button id="another">Add another</button>
                 <button id="take-out">Take out</button>
               </div>
-              <div class="row" id="piece-size">
-                <label
-                  >Width <input id="piece-w" type="number" inputmode="numeric" min="20" max="250"
-                /></label>
-                <label
-                  >Depth <input id="piece-d" type="number" inputmode="numeric" min="20" max="250"
+              <div class="row">
+                <label>Width <input id="piece-w" type="number" inputmode="numeric" min="10" /></label>
+                <label>Depth <input id="piece-d" type="number" inputmode="numeric" min="10" /></label>
+                <label id="piece-height"
+                  >Height <input id="piece-h" type="number" inputmode="numeric" min="10"
                 /></label>
                 <span>cm</span>
               </div>
+              <label>Name <input id="piece-label" maxlength="30" autocomplete="off" /></label>
               <p id="piece-hint"></p>
               <p id="piece-place"></p>
             </div>
           </section>
           <section style="--phone: 4">
+            <h3>In the room</h3>
+            <div class="row" id="pieces" role="group" aria-label="Furniture in the room"></div>
+            <button id="add-piece">Add furniture</button>
+          </section>
+          <section style="--phone: 5">
             <h3>Find the best layout for</h3>
             <div class="row" id="priorities" role="group" aria-label="Best for"></div>
             <button id="find-best"><span>Find the best layout</span><i></i></button>
@@ -71,10 +77,6 @@
               <button id="copy">Copy measurements</button>
             </div>
             <div class="row" id="saved"></div>
-          </section>
-          <section style="--phone: 5">
-            <h3>In the room</h3>
-            <div class="row" id="pieces" role="group" aria-label="Furniture in the room"></div>
           </section>
         </div>
         <div>
@@ -95,6 +97,13 @@
         </div>
       </div>
     </main>
+
+    <dialog id="add" aria-labelledby="add-title">
+      <h2 id="add-title">Add furniture</h2>
+      <p>Pick the closest match. You can type in its name and measurements next.</p>
+      <div id="add-kinds"></div>
+      <form method="dialog"><button>Cancel</button></form>
+    </dialog>
 
     <dialog id="setup">
       <form method="dialog">

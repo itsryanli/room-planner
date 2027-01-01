@@ -20,6 +20,14 @@ export function withKeys(layout) {
   });
 }
 
+/** What to call a copy of a named piece: "Fish tank" becomes "Fish tank 2", or the next number that is free. */
+export function copyName(name, layout) {
+  const base = name.replace(/ \d+$/, '');
+  let n = 2;
+  while (layout.some(p => p.name === `${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
 /** What "Start from" offers: the room's own layouts first, then the general ones it doesn't replace. */
 export function startingOptions(presets, layouts = {}) {
   const options = {};

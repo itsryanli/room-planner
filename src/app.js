@@ -2,7 +2,7 @@
 import { createEstimate, loadBaseline, saveBaseline } from './air/baseline.js';
 import { createGrid } from './air/grid.js';
 import AirWorker from './air/worker.js?worker';
-import { keyOf, startingOptions, withKeys } from './pieces.js';
+import { MAX_PIECES, copyName, keyOf, startingOptions, withKeys } from './pieces.js';
 import { AIR_WEIGHT, PRIORITIES, airScore } from './priorities.js';
 import { createRules } from './rules.js';
 import { createPlanner } from './scene/planner3d.js';
@@ -123,6 +123,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
 
   // ---------------------------------------------------------------- changes
   function pushUndo(previous = copy(layout)) {
+    stopFinding();
     undoStack.push({ layout: previous, option });
     if (undoStack.length > 60) undoStack.shift();
     $('undo').disabled = false;
@@ -183,12 +184,15 @@ export async function startApp({ room, options: presets, furniture, base }) {
     $('find-best').firstElementChild.textContent = text;
     $('find-best').lastElementChild.style.width = `${done * 100}%`;
   }
+  /** A running search would put the old furniture back, so every change to the room stops it. */
+  function stopFinding() {
+    if (!finding) return;
+    worker?.postMessage({ type: 'cancel' });
+    finding = null;
+    showFinding('Find the best layout', 0);
+  }
   async function findBest() {
-    if (finding) {
-      worker?.postMessage({ type: 'cancel' });
-      finding = null;
-      return showFinding('Find the best layout', 0);
-    }
+    if (finding) return stopFinding();
     const job = (finding = { id: Date.now() });
     clearSpots();
     const value = l => AIR_WEIGHT * airFor(priority, estimate(l));
@@ -261,12 +265,13 @@ export async function startApp({ room, options: presets, furniture, base }) {
           ? `Simulating the air, ${Math.round(progress * 100)}%.`
           : 'Quick estimate while the simulation starts.';
   }
+  /** "the wardrobe", or its own name as it was typed. */
+  const inSentence = p => rules.the(p).replace(/^The /, 'the ');
   function drawFit() {
     const result = rules.check(layout);
-    const name = i => rules.the(layout[i]);
     const clash = ([a, b]) => {
       const { occupies } = item(layout[b].id);
-      return `${name(a)} and ${name(b).replace('The', 'the')}${occupies ? ` or its ${occupies.name}` : ''} overlap`;
+      return `${rules.the(layout[a])} and ${inSentence(layout[b])}${occupies ? ` or its ${occupies.name}` : ''} overlap`;
     };
     const problems = [
       ...new Set(result.overlaps.map(clash)),
@@ -283,7 +288,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
     $('fine').textContent = result.checks.filter(c => c.ok).map(c => c.text).join(' · '); // prettier-ignore
     $('notes').textContent = [
       'A walkway counts as clear from about 46 cm.',
-      ...layout.map(p => item(p.id).note).filter(Boolean),
+      ...new Set(layout.map(p => item(p.id).note).filter(Boolean)),
     ].join(' ');
 
     const feet = layout.map(footprint);
@@ -312,17 +317,16 @@ export async function startApp({ room, options: presets, furniture, base }) {
     $('selection').hidden = !p;
     $('tip').hidden = !!p;
     if (!p) return;
-    const { name, slide, required, resizable = true, hint } = item(p.id);
-    const { w, d } = sizeOf(p);
+    const { slide, fixedHeight, hint } = item(p.id);
     const [x0, , z0] = footprint(p).map(Math.round);
-    $('piece-name').textContent = name;
+    $('piece-name').textContent = furniture.nameOf(p);
     $('piece-place').textContent =
       `${Math.max(0, x0)} cm from the left wall and ${Math.max(0, z0)} cm from the top wall`;
-    $('piece-size').hidden = !resizable;
-    $('piece-w').value = w;
-    $('piece-d').value = d;
-    $('piece-hint').textContent = [resizable ? '' : `${w} × ${d} cm.`, hint].filter(Boolean).join(' ');
-    $('take-out').hidden = !!required;
+    for (const [key, value] of Object.entries(sizeOf(p))) $(`piece-${key}`).value = value;
+    $('piece-height').hidden = !!fixedHeight;
+    $('piece-label').value = p.name ?? '';
+    $('piece-label').placeholder = furniture.nameOf({ ...p, name: '' });
+    $('piece-hint').textContent = hint ?? '';
     $('slide').hidden = !slide;
     $('slide').textContent = slide?.label || '';
     $('slide').setAttribute('aria-pressed', slidOut === keyOf(p));
@@ -350,11 +354,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
           }),
         ),
     );
-    $('pieces').replaceChildren(
-      ...Object.entries(catalog)
-        .filter(([, f]) => !f.required)
-        .map(([id, f]) => button(f.name, layout.some(p => p.id === id), () => togglePiece(id))), // prettier-ignore
-    );
+    drawPieces();
     $('saved').replaceChildren(
       ...saved.map((s, i) => {
         const pair = document.createElement('span');
@@ -377,6 +377,16 @@ export async function startApp({ room, options: presets, furniture, base }) {
       }),
     );
   }
+  function drawPieces() {
+    $('pieces').replaceChildren(
+      ...layout.map((p, i) =>
+        button(furniture.nameOf(p), i === current, () => {
+          on.select(i);
+          $('selection').scrollIntoView({ block: 'nearest' });
+        }),
+      ),
+    );
+  }
   function drawAll() {
     if (!offered(goals[priority])) priority = 'all';
     drawSpeeds();
@@ -385,11 +395,14 @@ export async function startApp({ room, options: presets, furniture, base }) {
     drawChoices();
   }
 
-  function togglePiece(id) {
+  /** Put one more piece in its best free spot and select it. The spec is { id, name?, w?, d?, h? }. */
+  function addPiece(spec) {
+    if (layout.length >= MAX_PIECES) {
+      $('message').textContent = `A room can hold up to ${MAX_PIECES} pieces. Take something out first.`;
+      return;
+    }
     pushUndo();
-    const i = layout.findIndex(p => p.id === id);
-    if (i >= 0) return setLayout(layout.filter((_, k) => k !== i));
-    layout = withKeys([...layout, rules.clampInside({ id, x: room.w / 2, z: room.d / 2, rot: 0 })]);
+    layout = withKeys([...layout, rules.clampInside({ ...spec, x: room.w / 2, z: room.d / 2, rot: 0 })]);
     current = layout.length - 1;
     const score = l => airFor('all', estimate(l));
     const spot =
@@ -397,9 +410,10 @@ export async function startApp({ room, options: presets, furniture, base }) {
     if (spot) Object.assign(layout[current], { x: spot.x, z: spot.z, rot: spot.rot });
     $('message').textContent = spot
       ? ''
-      : `There is no free spot for ${rules.the({ id }).replace('The', 'the')} yet. Move something, or press Find the best layout.`;
+      : `There is no free spot for ${inSentence(layout[current])} yet. Move something, or press Find the best layout.`;
     changed();
     suggestSpots();
+    $('selection').scrollIntoView({ block: 'nearest' });
   }
 
   // ---------------------------------------------------------------- dragging and buttons
@@ -409,6 +423,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
       current = i;
       view.select(i);
       drawSelection();
+      drawPieces();
       drawFit();
       suggestSpots();
     },
@@ -473,28 +488,61 @@ export async function startApp({ room, options: presets, furniture, base }) {
     changed();
     suggestSpots();
   };
-  $('take-out').onclick = () => layout[current] && togglePiece(layout[current].id);
+  $('take-out').onclick = () => {
+    if (!layout[current]) return;
+    pushUndo();
+    setLayout(layout.filter((_, i) => i !== current));
+  };
+  $('another').onclick = () => {
+    const { id, name, w, d, h } = layout[current];
+    addPiece({ id, name: name && copyName(name, layout), w, d, h });
+  };
+  $('add-piece').onclick = () => $('add').showModal();
+  for (const group of new Set(Object.values(catalog).map(f => f.group))) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    for (const [id, f] of Object.entries(catalog))
+      if (f.group === group)
+        row.append(
+          button(f.name, undefined, () => {
+            $('add').close();
+            addPiece({ id });
+          }),
+        );
+    $('add-kinds').append(Object.assign(document.createElement('h3'), { textContent: group }), row);
+  }
   $('slide').onclick = () => {
     const key = keyOf(layout[current]);
     slidOut = slidOut === key ? null : key;
     drawSelection();
     drawFit();
   };
-  for (const key of ['w', 'd'])
+  const longest = Math.max(room.w, room.d);
+  for (const [key, limit] of Object.entries({ w: longest, d: longest, h: room.h }))
     $(`piece-${key}`).onchange = event => {
       const p = layout[current];
       if (!p) return;
       pushUndo();
-      const value = Math.max(20, Math.min(250, Number(event.target.value) || item(p.id).size[key]));
+      const value = Math.max(10, Math.min(limit, Number(event.target.value) || item(p.id).size[key]));
       if (value === item(p.id).size[key]) delete p[key];
       else p[key] = value;
       rules.clampInside(p);
       changed();
       suggestSpots();
     };
+  $('piece-label').onchange = event => {
+    const p = layout[current];
+    if (!p) return;
+    pushUndo();
+    p.name = event.target.value.trim() || undefined;
+    view.setLayout(layout);
+    store();
+    drawAll();
+  };
   $('undo').onclick = () => {
     const last = undoStack.pop();
     if (!last) return;
+    stopFinding();
     option = last.option;
     $('undo').disabled = !undoStack.length;
     setLayout(last.layout);
@@ -509,7 +557,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
     const lines = layout.map(p => {
       const { w, d } = sizeOf(p);
       const [x0, , z0] = footprint(p).map(Math.round);
-      return `${item(p.id).name} (${w} × ${d} cm): ${x0} cm from the left wall, ${z0} cm from the top wall${p.rot ? `, turned ${p.rot * 90}°` : ''}`;
+      return `${furniture.nameOf(p)} (${w} × ${d} cm): ${x0} cm from the left wall, ${z0} cm from the top wall${p.rot ? `, turned ${p.rot * 90}°` : ''}`;
     });
     let done = 'Copied';
     try {

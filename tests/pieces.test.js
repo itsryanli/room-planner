@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startingOptions, withKeys } from '../src/pieces.js';
+import { copyName, startingOptions, withKeys } from '../src/pieces.js';
 import { PRIORITIES, airScore } from '../src/priorities.js';
 import { example, options, setup } from './helpers.js';
 
@@ -24,6 +24,12 @@ describe('several pieces of one kind', () => {
     ]);
     expect(three.map(furniture.nameOf)).toEqual(['Wardrobe', 'Wardrobe 2', 'Guest wardrobe']);
     expect(three.map(rules.the)).toEqual(['The wardrobe', 'Wardrobe 2', 'Guest wardrobe']);
+  });
+
+  it('numbers the copy of a named piece', () => {
+    expect(copyName('Fish tank', [{ name: 'Fish tank' }])).toBe('Fish tank 2');
+    expect(copyName('Fish tank', [{ name: 'Fish tank' }, { name: 'Fish tank 2' }])).toBe('Fish tank 3');
+    expect(copyName('Fish tank 2', [{ name: 'Fish tank 2' }])).toBe('Fish tank 3');
   });
 
   it('gives each its own measurements', () => {
