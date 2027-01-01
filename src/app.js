@@ -2,6 +2,7 @@
 import { createEstimate, loadBaseline, saveBaseline } from './air/baseline.js';
 import { createGrid } from './air/grid.js';
 import AirWorker from './air/worker.js?worker';
+import { keyOf, withKeys } from './pieces.js';
 import { AIR_WEIGHT, PRIORITIES, airScore } from './priorities.js';
 import { createRules } from './rules.js';
 import { createPlanner } from './scene/planner3d.js';
@@ -31,7 +32,7 @@ export async function startApp({ room, options, furniture, base }) {
   let simulation = 0; // id of the layout being simulated
   let baseline = null;
   let estimate = () => ({});
-  let slidOut = false;
+  let slidOut = null; // key of the bed whose pull-out part is out
   let showAir = true;
   let beforeDrag = null;
   let finding = null;
@@ -42,7 +43,7 @@ export async function startApp({ room, options, furniture, base }) {
   // ---------------------------------------------------------------- starting layouts
   /** A layout for an option: the one in the room file, or a searched one. */
   function startingLayout(id) {
-    if (room.layouts[id]) return copy(room.layouts[id]);
+    if (room.layouts[id]) return withKeys(room.layouts[id]);
     if (!generated[id] || (baseline && !generated[id].withAir)) {
       const value = baseline ? l => AIR_WEIGHT * airScore(estimate(l), 'all') : undefined;
       generated[id] = { layout: layoutFor(options[id].items, { value }), withAir: !!baseline };
@@ -67,7 +68,7 @@ export async function startApp({ room, options, furniture, base }) {
     try {
       const data = JSON.parse(localStorage.getItem(storeKey));
       if (!usable(data?.layout)) return false;
-      layout = data.layout;
+      layout = withKeys(data.layout);
       if (options[data.option]) option = data.option;
       if (PRIORITIES[data.priority]) priority = data.priority;
       saved = (data.saved || []).filter(s => usable(s.layout));
@@ -79,7 +80,10 @@ export async function startApp({ room, options, furniture, base }) {
 
   // ---------------------------------------------------------------- airflow
   let worker = null;
-  const untouched = () => samePlaces(layout, room.layouts[option] || generated[option]?.layout);
+  const untouched = () => {
+    const start = room.layouts[option] ? withKeys(room.layouts[option]) : generated[option]?.layout;
+    return samePlaces(layout, start);
+  };
   function simulate() {
     progress = 0;
     speeds = estimate(layout);
@@ -142,7 +146,7 @@ export async function startApp({ room, options, furniture, base }) {
   function suggestSpots() {
     const p = layout[current];
     if (!p) return clearSpots();
-    const own = Object.keys(item(p.id).probes || {});
+    const own = furniture.probes(layout).filter(q => q.piece === keyOf(p)).map(q => q.id); // prettier-ignore
     const ownSpeed = l => {
       const s = estimate(l);
       return own.reduce((sum, key) => sum + (s[key] || 0), 0) / own.length;
@@ -292,12 +296,11 @@ export async function startApp({ room, options, furniture, base }) {
     if (!result.checks.find(c => c.key === 'door').ok) zones.push({ rect: room.doorSwing, free: false });
     view.showZones(zones);
 
-    // slide the trundle toward whichever side is free
-    const bed = layout.find(q => item(q.id).slide);
-    if (bed) {
-      const rule = item(bed.id).checks.find(c => c.key === item(bed.id).slide.check);
-      const free = rules.zonesOf(layout, bed, rule).findIndex(z => z.free);
-      view.slideOut(slidOut, free === 1 ? 1 : -1);
+    // a pull-out bed slides toward whichever side is free
+    for (const bed of layout.filter(q => item(q.id).slide)) {
+      const { slide, checks } = item(bed.id);
+      const sides = rules.zonesOf(layout, bed, checks.find(c => c.key === slide.check)); // prettier-ignore
+      view.slideOut(bed, slidOut === keyOf(bed), sides.findIndex(z => z.free) === 1 ? 1 : -1);
     }
   }
   function drawSelection() {
@@ -318,7 +321,7 @@ export async function startApp({ room, options, furniture, base }) {
     $('take-out').hidden = !!required;
     $('slide').hidden = !slide;
     $('slide').textContent = slide?.label || '';
-    $('slide').setAttribute('aria-pressed', slidOut);
+    $('slide').setAttribute('aria-pressed', slidOut === keyOf(p));
   }
   function drawChoices() {
     $('options').replaceChildren(
@@ -360,7 +363,7 @@ export async function startApp({ room, options, furniture, base }) {
           button(s.name, undefined, () => {
             pushUndo();
             if (options[s.option]) option = s.option;
-            setLayout(copy(s.layout));
+            setLayout(withKeys(s.layout));
           }),
           remove,
         );
@@ -381,7 +384,7 @@ export async function startApp({ room, options, furniture, base }) {
     pushUndo();
     const i = layout.findIndex(p => p.id === id);
     if (i >= 0) return setLayout(layout.filter((_, k) => k !== i));
-    layout = [...layout, rules.clampInside({ id, x: room.w / 2, z: room.d / 2, rot: 0 })];
+    layout = withKeys([...layout, rules.clampInside({ id, x: room.w / 2, z: room.d / 2, rot: 0 })]);
     current = layout.length - 1;
     const score = l => airScore(estimate(l), 'all');
     const spot =
@@ -467,7 +470,8 @@ export async function startApp({ room, options, furniture, base }) {
   };
   $('take-out').onclick = () => layout[current] && togglePiece(layout[current].id);
   $('slide').onclick = () => {
-    slidOut = !slidOut;
+    const key = keyOf(layout[current]);
+    slidOut = slidOut === key ? null : key;
     drawSelection();
     drawFit();
   };

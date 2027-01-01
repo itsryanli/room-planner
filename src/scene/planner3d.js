@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { keyOf } from '../pieces.js';
 import { createAirView } from './airview.js';
 import { buildShell } from './shell.js';
 
@@ -111,27 +112,22 @@ export async function createPlanner({
   scene.add(shell.group);
 
   const materials = {};
-  const slidingMaterials = [];
-  const slides = new Set(Object.values(furniture.catalog).flatMap(f => (f.slide ? [f.slide.node] : [])));
   const models = {};
   for (const node of [...gltf.scene.children]) {
     models[node.name] = node;
-    const slides_ = slides.has(node.name);
     node.traverse(mesh => {
       if (!mesh.isMesh) return;
       const name = mesh.material.name;
-      const key = slides_ ? `${name}/slides` : name;
-      if (!materials[key]) {
+      if (!materials[name]) {
         const m = mesh.material.clone();
         m.lightMap = m.metalness > 0.9 ? null : furnitureLight;
         m.lightMapIntensity = Math.PI;
         if (TEXTURE_OF[name]) m.map = textures[TEXTURE_OF[name]];
         m.side = name === 'clear' || name === 'leaf' ? THREE.DoubleSide : THREE.FrontSide;
         if (name === 'clear') Object.assign(m, { transparent: true, depthWrite: false });
-        if (slides_) slidingMaterials.push(m);
-        materials[key] = m;
+        materials[name] = m;
       }
-      mesh.material = materials[key];
+      mesh.material = materials[name];
     });
   }
 
@@ -177,22 +173,34 @@ export async function createPlanner({
     mesh.renderOrder = 1;
     return mesh;
   }
-  const pieces = {};
-  const slider = { group: null, opacity: { value: 0 }, at: 0, target: 0, side: -1, distance: 0 };
-  for (const id in furniture.catalog) {
-    const g = (pieces[id] = new THREE.Group());
-    if (models[id]) g.add(models[id]);
-    else g.add(placeholder(item(id)));
-    if (SHADOW_ORDER.includes(id)) g.add(shadowOf(id, { value: 1 }));
-    g.visible = false;
-    scene.add(g);
-    const { slide } = item(id);
-    if (slide) {
-      slider.group = new THREE.Group();
-      slider.group.add(models[slide.node], shadowOf(slide.node, slider.opacity));
-      slider.distance = slide.distance / 100;
-      g.add(slider.group);
-    }
+  // Every piece of a layout gets its own copy of the model. It is hidden, not thrown away, when it leaves.
+  const pieces = new Map(); // `kind/key` -> { group, label, slide }
+  const pieceOf = p => pieces.get(`${p.id}/${keyOf(p)}`) ?? addPiece(p);
+  function addPiece(p) {
+    const { model = p.id, slide } = item(p.id);
+    const group = new THREE.Group();
+    group.add(models[model] ? models[model].clone() : placeholder(item(p.id)));
+    if (SHADOW_ORDER.includes(model)) group.add(shadowOf(model, { value: 1 }));
+    group.visible = false;
+    scene.add(group);
+    const label = document.createElement('span');
+    tags.append(label);
+    const piece = { group, label, slide: slide ? slidingPart(slide) : null };
+    if (slide) group.add(piece.slide.holder);
+    pieces.set(`${p.id}/${keyOf(p)}`, piece);
+    return piece;
+  }
+  /** The pull-out part of a bed. It gets brighter as it comes out, so it needs materials of its own. */
+  function slidingPart({ node, distance }) {
+    const part = models[node].clone();
+    const lit = [];
+    part.traverse(mesh => {
+      if (mesh.isMesh) lit.push((mesh.material = mesh.material.clone()));
+    });
+    const opacity = { value: 0 };
+    const holder = new THREE.Group();
+    holder.add(part, shadowOf(node, opacity));
+    return { holder, lit, opacity, distance: distance / 100, at: 0, target: 0, side: -1 };
   }
   /** Furniture without a model yet is drawn from its simulation boxes. */
   function placeholder({ solid = [], porous = [] }) {
@@ -246,8 +254,8 @@ export async function createPlanner({
     };
   };
   const selected = outline(flat('#ffffff', 1, true), 0.025);
-  const clashes = Array.from({ length: 9 }, () => outline(flat('#ff4d3a', 1, true), 0.035));
-  const zones = Array.from({ length: 6 }, () => fill(flat('#ffffff', 0.2), 3));
+  const clashes = []; // outlines and zones are made when first needed
+  const zones = [];
   const spotOutlines = Array.from({ length: 3 }, () => outline(flat('#8ff5e4', 1, true), 0.03));
   const spotFills = spotOutlines.map(() => fill(flat('#8ff5e4', 0.2, true), 7));
   const radius = room.fan.sweep / 200;
@@ -279,13 +287,6 @@ export async function createPlanner({
   controls.addEventListener('start', () => (flight = null));
 
   tags.textContent = '';
-  const labels = {};
-  for (const id in furniture.catalog) {
-    const span = document.createElement('span');
-    span.textContent = item(id).name;
-    tags.append(span);
-    labels[id] = span;
-  }
   const spotButtons = spotOutlines.map((_, n) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -333,15 +334,13 @@ export async function createPlanner({
   // ---------------------------------------------------------------- drawing
   function draw() {
     for (const p of layout) {
-      const { w, d } = sizeOf(p);
-      const { size } = item(p.id);
-      if (!running) pieces[p.id].position.set(p.x / 100, 0, p.z / 100);
-      pieces[p.id].scale.set(w / size.w, 1, d / size.d);
-    }
-    if (slider.group) {
-      slider.group.position.x = slider.side * slider.distance * slider.at;
-      slider.opacity.value = slider.at;
-      for (const m of slidingMaterials) m.lightMapIntensity = Math.PI * (0.35 + 0.65 * slider.at);
+      const { group, slide } = pieceOf(p);
+      if (!running) group.position.set(p.x / 100, 0, p.z / 100);
+      group.scale.set(...furniture.scaleOf(p));
+      if (!slide) continue;
+      slide.holder.position.x = slide.side * slide.distance * slide.at;
+      slide.opacity.value = slide.at;
+      for (const m of slide.lit) m.lightMapIntensity = Math.PI * (0.35 + 0.65 * slide.at);
     }
     const flatView = fromAbove && !flight;
     // from above, the near plane cuts away everything from the fan blades up
@@ -356,11 +355,11 @@ export async function createPlanner({
   }
   function placeLabels(flatView) {
     const width = canvas.clientWidth;
-    for (const id in labels) labels[id].style.visibility = 'hidden';
+    for (const { label } of pieces.values()) label.style.visibility = 'hidden';
     if (flatView)
       for (const p of layout) {
-        const el = labels[p.id];
-        const [x, y] = toScreen(p.x / 100, Math.min(1.3, item(p.id).size.h / 100), p.z / 100);
+        const el = pieceOf(p).label;
+        const [x, y] = toScreen(p.x / 100, Math.min(1.3, sizeOf(p).h / 100), p.z / 100);
         const half = el.offsetWidth / 2;
         el.style.visibility = 'visible';
         el.style.transform = `translate(${Math.min(width - 2 * half - 3, Math.max(3, x - half))}px, ${y - el.offsetHeight / 2}px)`;
@@ -402,12 +401,12 @@ export async function createPlanner({
       });
       if (flight.k === 1) flight = null;
     }
-    if (Math.abs(slider.target - slider.at) > 0.001) {
-      slider.at += (slider.target - slider.at) * approach(dt, 5);
-      redraw();
-    }
     for (const p of layout) {
-      const g = pieces[p.id];
+      const { group: g, slide } = pieceOf(p);
+      if (slide && Math.abs(slide.target - slide.at) > 0.001) {
+        slide.at += (slide.target - slide.at) * approach(dt, 5);
+        redraw();
+      }
       const dx = p.x / 100 - g.position.x;
       const dz = p.z / 100 - g.position.z;
       if (Math.abs(dx) + Math.abs(dz) > 0.001) {
@@ -466,7 +465,7 @@ export async function createPlanner({
     layout.forEach((p, i) => {
       const [x0, x1, z0, z1] = footprint(p);
       hitBox.min.set(x0 - slack, 0, z0 - slack);
-      hitBox.max.set(x1 + slack, Math.min(2.2, item(p.id).size.h / 100), z1 + slack);
+      hitBox.max.set(x1 + slack, Math.min(2.2, sizeOf(p).h / 100), z1 + slack);
       if (!raycaster.ray.intersectBox(hitBox, hitPoint)) return;
       const d = hitPoint.distanceTo(camera.position);
       if (d < distance) [index, distance] = [i, d];
@@ -536,15 +535,15 @@ export async function createPlanner({
     /** Show a layout. `jump` places everything at once instead of gliding there. */
     setLayout(next, jump = false) {
       layout = next;
-      for (const id in pieces) {
-        const g = pieces[id];
-        const p = next.find(q => q.id === id);
-        if (p && (jump || !g.visible)) {
-          g.position.set(p.x / 100, 0, p.z / 100);
-          g.rotation.y = (p.rot * Math.PI) / 2;
-        }
-        g.visible = !!p;
+      const shown = new Set(next.map(pieceOf));
+      for (const p of next) {
+        const { group, label } = pieceOf(p);
+        label.textContent = furniture.nameOf(p);
+        if (!jump && group.visible) continue;
+        group.position.set(p.x / 100, 0, p.z / 100);
+        group.rotation.y = (p.rot * Math.PI) / 2;
       }
+      for (const piece of pieces.values()) piece.group.visible = shown.has(piece);
       redraw();
     },
     select(i) {
@@ -553,11 +552,13 @@ export async function createPlanner({
     },
     /** Red outlines, in cm. */
     showClashes(rects) {
+      while (clashes.length < rects.length) clashes.push(outline(flat('#ff4d3a', 1, true), 0.035));
       clashes.forEach((c, i) => c.show(rects[i] ? rects[i].map(v => v / 100) : null, 0.03));
       redraw();
     },
     /** Clearance zones: [{ rect, free }], in cm. */
     showZones(list) {
+      while (zones.length < list.length) zones.push(fill(flat('#ffffff', 0.2), 3));
       zones.forEach((mesh, i) => {
         mesh.visible = i < list.length;
         if (!mesh.visible) return;
@@ -595,10 +596,9 @@ export async function createPlanner({
       showAir = visible;
       redraw();
     },
-    /** Slide out the part of the bed that slides, to the left (-1) or right (1) of the bed. */
-    slideOut(out, side) {
-      slider.target = out ? 1 : 0;
-      if (side) slider.side = side;
+    /** Slide out the part of a bed that slides, to its left (-1) or right (1). */
+    slideOut(p, out, side) {
+      Object.assign(pieceOf(p).slide, { target: out ? 1 : 0, side });
       redraw();
     },
     lookFromAbove(above) {
