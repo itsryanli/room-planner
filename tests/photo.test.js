@@ -2,40 +2,9 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { findCameras } from '../src/photo/camera.js';
 import { landmarksOf } from '../src/photo/landmarks.js';
-import { example, seeded, wideRoom } from './helpers.js';
+import { example, seeded, shoot, wideRoom } from './helpers.js';
 
 const RAD = Math.PI / 180;
-const [LONG, SHORT] = [2016, 1512]; // px
-
-/**
- * A made-up photo from corner 0 to 3, clockwise from the top left, held the way a person would. The camera is one of
- * three.js, so that the solver is not checked against its own idea of a camera.
- */
-function shoot(room, corner, { lens = 13.4, random = seeded(corner), upright = false } = {}) {
-  const { width: w, length: l } = room.size;
-  const between = (a, b) => a + (b - a) * random();
-  const [atLeft, atTop] = [corner === 0 || corner === 3, corner < 2];
-  const [width, height] = upright ? [SHORT, LONG] : [LONG, SHORT];
-  const focal = (lens / Math.hypot(36, 24)) * Math.hypot(width, height);
-  const fov = (2 * Math.atan(height / 2 / focal)) / RAD;
-  const camera = new THREE.PerspectiveCamera(fov, width / height, 0.1, 1e4);
-  const [fromX, fromZ] = [between(25, 70), between(25, 70)];
-  camera.position.set(atLeft ? fromX : w - fromX, between(105, 165), atTop ? fromZ : l - fromZ);
-  camera.lookAt(atLeft ? w : 0, between(80, 170), atTop ? l : 0);
-  camera.rotateY(between(-12, 12) * RAD);
-  camera.rotateZ(between(-4, 4) * RAD);
-  camera.updateMatrixWorld();
-  /** Where a place in the room is in the photo, in px, or null if it isn't in it. */
-  const see = place => {
-    const point = new THREE.Vector3(...place);
-    if (point.clone().applyMatrix4(camera.matrixWorldInverse).z > -10) return null;
-    point.project(camera);
-    const [x, y] = [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
-    return x > 10 && x < width - 10 && y > 10 && y < height - 10 ? [x, y] : null;
-  };
-  return { camera, width, height, see };
-}
-
 /** Taps on everything that can be seen, `noise` px off: once on each spot, and twice on each edge between walls. */
 function tap(room, { see }, { noise = 1, random = seeded(1) } = {}) {
   const gauss = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
@@ -95,7 +64,15 @@ describe('what can be marked', () => {
     camera.updateMatrixWorld();
     const across = id => new THREE.Vector3(...marks[id].at).project(camera).x;
     expect(across('window-1-lower-left')).toBeLessThan(across('window-1-lower-right'));
-    expect(marks['window-1-left'].line[0]).toEqual([marks['window-1-lower-left'].at[0], 0, marks['window-1-lower-left'].at[2]]); // prettier-ignore
+    expect(marks['window-1-left'].line).toEqual([marks['window-1-lower-left'].at, marks['window-1-upper-left'].at]); // prettier-ignore
+  });
+
+  it('ends the sides of a door and a window where they end', () => {
+    const heights = (room, id) => landmarksOf(room)[id].line.map(([, y]) => y);
+    const low = { ...example, windows: [{ ...example.windows[0], sill: 40, head: 160 }] };
+    expect(heights(low, 'window-1-left')).toEqual([40, 160]);
+    expect(heights({ ...low, door: { ...example.door, head: 198 } }, 'door-right')).toEqual([0, 198]);
+    expect(heights(low, 'door-right')).toEqual([0, 205]); // as it is drawn
   });
 
   it('leaves out what nobody measured', () => {

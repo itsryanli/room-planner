@@ -2,7 +2,7 @@
 import { stripAt, topBearing } from '../room.js';
 import { sunDirection } from '../sun.js';
 
-function shape(name, attributes, text = '') {
+export function shape(name, attributes, text = '') {
   const node = document.createElementNS('http://www.w3.org/2000/svg', name);
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
   node.textContent = text;

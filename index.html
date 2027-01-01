@@ -131,6 +131,9 @@
               on this device.
             </p>
             <div id="photos"></div>
+            <p id="photo-marking" hidden>
+              Press a photo to mark a few corners in it. That tells the planner where you stood.
+            </p>
             <button id="add-photos">Add photos</button>
             <input type="file" id="photo-files" accept="image/*" multiple hidden />
             <p id="photo-status" role="status"></p>
@@ -147,12 +150,37 @@
     </dialog>
 
     <dialog id="photo" aria-labelledby="photo-title">
-      <h2 id="photo-title"></h2>
-      <img id="photo-large" alt="" />
-      <form method="dialog" class="row">
-        <button>Close</button>
-        <button id="photo-remove">Remove photo</button>
-      </form>
+      <div id="photo-top">
+        <h2 id="photo-title"></h2>
+        <button id="photo-close">Close</button>
+      </div>
+      <div id="photo-ask">
+        <svg id="photo-sketch" role="img" aria-label="Where it is in the room"></svg>
+        <div>
+          <h3 id="photo-name"></h3>
+          <p id="photo-how"></p>
+        </div>
+      </div>
+      <div id="photo-stage" tabindex="0" role="application" aria-label="The photo. Arrow keys move the mark.">
+        <img id="photo-large" alt="" />
+        <svg id="photo-lines" aria-hidden="true"></svg>
+        <div id="photo-marks" aria-hidden="true"></div>
+      </div>
+      <div id="photo-rest">
+        <div id="photo-views"></div>
+        <div id="photo-do" class="row">
+          <button id="photo-next"></button>
+          <button id="photo-undo"></button>
+          <select id="photo-other" aria-label="Mark something else"></select>
+        </div>
+        <p id="photo-advice" role="status"></p>
+        <ol id="photo-list"></ol>
+        <div class="row">
+          <button id="photo-turn">Pick another drawing</button>
+          <button id="photo-remove">Remove photo</button>
+        </div>
+      </div>
+      <canvas id="loupe" hidden></canvas>
     </dialog>
 
     <dialog id="setup">

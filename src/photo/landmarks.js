@@ -28,12 +28,16 @@ export function landmarksOf({ size, door, windows = [], lamps = [], fan }) {
       edge(`${at}-${wall}`, `Edge between the ${wall} wall and the ${at}`, onWall(wall, 0, y), onWall(wall, end, y));
   } // prettier-ignore
 
-  /** Corners and sides of a hole in a wall. Without a measured height there are only its two upright sides. */
-  function opening(id, name, { wall, from, to, sill, head }) {
+  /**
+   * Corners and sides of a hole in a wall. Without a measured height there are only its two upright sides. They end
+   * where they usually do then, which only matters for finding them in a photo.
+   */
+  function opening(id, name, { wall, from, to, sill, head }, [low, high]) {
     const turned = wall === 'bottom' || wall === 'left'; // facing these, positions run from right to left
     const sides = [['left', turned ? to : from], ['right', turned ? from : to]]; // prettier-ignore
     for (const [side, along] of sides) {
-      edge(`${id}-${side}`, `${name}, ${side} side`, onWall(wall, along, 0), onWall(wall, along, height));
+      const ends = [sill ?? low, head ?? high].map(y => onWall(wall, along, y));
+      edge(`${id}-${side}`, `${name}, ${side} side`, ...ends);
       if (sill >= 0) spot(`${id}-lower-${side}`, `${name}, lower ${side} corner`, onWall(wall, along, sill));
       if (head > 0) spot(`${id}-upper-${side}`, `${name}, upper ${side} corner`, onWall(wall, along, head));
     }
@@ -42,8 +46,8 @@ export function landmarksOf({ size, door, windows = [], lamps = [], fan }) {
     if (head > 0)
       edge(`${id}-upper`, `${name}, upper edge`, onWall(wall, from, head), onWall(wall, to, head));
   }
-  if (door) opening('door', 'Door', { ...door, sill: 0 });
-  windows.forEach((w, i) => opening(`window-${i + 1}`, `Window ${i + 1}`, w));
+  if (door) opening('door', 'Door', { ...door, sill: 0 }, [0, Math.min(205, height - 10)]);
+  windows.forEach((w, i) => opening(`window-${i + 1}`, `Window ${i + 1}`, w, [90, 210]));
   lamps.forEach(([x, z], i) => spot(`lamp-${i + 1}`, `Lamp ${i + 1}`, [x, height, z]));
   if (fan) spot('fan', 'Middle of the fan', [fan.x, fan.bladeHeight, fan.z], 3); // it has no sharp corner to measure
   return found;

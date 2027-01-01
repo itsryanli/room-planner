@@ -612,7 +612,10 @@ export async function startApp({ room, options: presets, furniture, base }) {
   }
   if (!restore()) layout = startingLayout(option);
   view.setLayout(layout, true);
-  view.start();
+  // a photo covers the whole page, and marking it needs the processor
+  const rest = () => ($('photo').open ? view.stop() : view.start());
+  new MutationObserver(rest).observe($('photo'), { attributeFilter: ['open'] });
+  rest();
   try {
     worker = new AirWorker();
     worker.onmessage = onWorker;

@@ -140,15 +140,19 @@ function settle(shots, focal, cameras, focalToo = true) {
   return { ...now, table, focal: now.numbers[0], cameras: shots.map((_, j) => cameraIn(now.numbers, j)) };
 }
 
-/** Where to start looking: 40 cm from the walls of each corner, 140 cm up, facing the corner across the room. */
-const corners = ({ width, length }) =>
-  [0, width].flatMap(cornerX =>
-    [0, length].map(cornerZ => {
-      const [x, z] = [Math.abs(cornerX - 40), Math.abs(cornerZ - 40)];
-      const yaw = Math.atan2(x - (width - cornerX), z - (length - cornerZ)) / RAD;
-      return [x, 140, z, yaw, 0, 0];
-    }),
-  );
+/** The corners of a room, named as in landmarksOf(), and whether each is at the right and at the bottom. */
+export const CORNERS = { 'top-left': [0, 0], 'bottom-left': [0, 1], 'top-right': [1, 0], 'bottom-right': [1, 1] }; // prettier-ignore
+
+/** A camera as people hold it in a corner: 40 cm from its walls, 140 cm up, facing the corner across the room. */
+export function cameraInCorner({ width, length }, corner, focal = 14) {
+  const [right, bottom] = CORNERS[corner];
+  const [x, z] = [right ? width - 40 : 40, bottom ? length - 40 : 40];
+  const yaw = Math.atan2(x - (right ? 0 : width), z - (bottom ? 0 : length)) / RAD;
+  return { position: [x, 140, z], yaw, pitch: 0, roll: 0, focal };
+}
+const numbersOf = ({ position, yaw, pitch, roll }) => [...position, yaw, pitch, roll];
+/** Where to start looking. */
+const corners = size => Object.keys(CORNERS).map(corner => numbersOf(cameraInCorner(size, corner)));
 
 /** Sets the usual error of every mark, now that it is known roughly how far away everything is. */
 function weigh(shots, fit) {
@@ -192,17 +196,21 @@ function findWrong(shots, fit, size) {
   return worst;
 }
 
-/** As findCameras(), for photos that are known to share one focal length. */
-function findTogether(room, photos, focal) {
+/** The marks of a photo with what they stand for. Leaves out things that are not in the room: it may have changed. */
+function read(room, { width, height, marks }) {
   const landmarks = landmarksOf(room);
-  const all = photos.map(({ width, height, marks }) => {
-    const diagonal = Math.hypot(width, height);
-    const known = marks.filter(m => landmarks[m.id]); // the room may have changed since
-    return known.map(tap => {
+  const diagonal = Math.hypot(width, height);
+  return marks
+    .filter(m => landmarks[m.id])
+    .map(tap => {
       const [u, v] = [(tap.x - width / 2) / diagonal, (height / 2 - tap.y) / diagonal];
       return { ...landmarks[tap.id], tap, u, v, diagonal, usual: AT_FIRST, wrong: false };
     });
-  });
+}
+
+/** As findCameras(), for photos that are known to share one focal length. */
+function findTogether(room, photos, focal) {
+  const all = photos.map(photo => read(room, photo));
   const shots = all.filter(shot => numbersIn(shot) >= ENOUGH);
   if (!shots.length) return photos.map(() => null);
 
@@ -272,4 +280,31 @@ export function findCameras(room, photos, focal = 14) {
   const odd = alone.filter((_, j) => isMisfit(rest[j]));
   if (odd.length && odd.every(camera => camera.marks.every(m => !m.wrong))) return alone;
   return rest.map((camera, j) => camera ?? (isMisfit(together[j]) ? together[j] : alone[j]));
+}
+
+/** Turns a camera until it fits the marks, however few. Only good for guessing what else is in the photo. */
+export function guessCamera(room, photo, start) {
+  const [numbers] = settle([read(room, photo)], start.focal, [numbersOf(start)], false).cameras;
+  const [x, y, z, yaw, pitch, roll] = numbers;
+  return { position: [x, y, z], yaw, pitch, roll, focal: start.focal };
+}
+
+/**
+ * Where something flat in the room is in a photo: its corners in px from the top left, without what is behind the
+ * camera. Give one corner for a spot, two for an edge.
+ * @param {{ width: number, height: number }} photo
+ * @param {object} camera from findCameras() or cameraInCorner()
+ */
+export function shapeIn({ width, height }, camera, points) {
+  const AHEAD = 5; // cm
+  const zoom = (camera.focal / FILM) * Math.hypot(width, height);
+  const seen = points.map(viewFrom(numbersOf(camera)));
+  return seen
+    .flatMap((a, i) => {
+      const b = seen[(i + 1) % seen.length];
+      const [aheadA, aheadB] = [-a[2] - AHEAD, -b[2] - AHEAD];
+      const cut = a.map((v, k) => v + ((b[k] - v) * aheadA) / (aheadA - aheadB));
+      return [...(aheadA >= 0 ? [a] : []), ...(aheadA >= 0 !== aheadB >= 0 ? [cut] : [])];
+    })
+    .map(([right, up, back]) => [width / 2 - (zoom * right) / back, height / 2 + (zoom * up) / back]);
 }

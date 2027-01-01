@@ -40,14 +40,15 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/air/baseline.js` | Empty-room airflow: seed, speed scale and instant estimate |
 | `src/air/worker.js` | Runs the solver off the main thread. Messages are documented at the top. |
 | `src/sunpanel.js` | The "Direct sun" part under the plan |
-| `src/photopanel.js` | The "Photos of your room" part of the panel |
-| `src/photo/` | Photos of the real room. `load.js` makes one ready to keep, `store.js` keeps them in this browser (IndexedDB), `landmarks.js` lists what can be marked in one, `camera.js` works out where it was taken from. |
+| `src/photopanel.js` | The "Photos of your room" part of the panel. Works out the cameras again whenever a mark changes. |
+| `src/photo/` | Photos of the real room. `load.js` makes one ready to keep, `store.js` keeps them in this browser (IndexedDB), `landmarks.js` lists what can be marked in one, `camera.js` works out where it was taken from and `worker.js` runs that off the main thread. |
+| `src/photo/marking.js` | The screen for marking a photo. `guide.js` decides what to ask for and what to say, `aim.js` turns a finger into an exact spot, `sketch.js` draws the room the way a photo shows it. |
 | `src/scene/` | three.js: `shell.js` builds the room, `airview.js` draws the air, `sunview.js` lets the sun in, `planner3d.js` handles furniture and dragging |
 | `solver/lbm.c` | D3Q19 lattice Boltzmann solver, no libc |
 | `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. `places.json` has a rough place for each time zone and is made by `scripts/build-places.mjs`. |
 | `public/rooms/` | Room files. See `docs/ROOM_FORMAT.md`. |
 
-`src/pieces.js`, `furniture.js`, `room.js`, `rules.js`, `search.js`, `fans.js`, `sun.js`, `photo/landmarks.js`, `photo/camera.js` and most of `src/air/` don't touch the DOM. Keep it that way: tests and the worker import them.
+`src/pieces.js`, `furniture.js`, `room.js`, `rules.js`, `search.js`, `fans.js`, `sun.js`, most of `src/air/` and in `src/photo/` `landmarks.js`, `camera.js`, `guide.js` and `aim.js` don't touch the DOM. Keep it that way: tests and the worker import them.
 
 ## Conventions
 
@@ -71,8 +72,9 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 - **`furniture.glb`, its light map and its shadow sheet belong together.** They come from the same Blender run. Replacing one alone breaks the lighting. When optimising the model, keep the second UV set (`prune({ keepAttributes: true })` in gltf-transform).
 - **The walls on screen stop no sunlight.** They can only be seen from inside. `sunview.js` adds unseen ones 2 cm behind them that cast the shadows. So an opening has to be in both, and `tests/sunview.test.js` checks that the light falls where `sun.js` says.
 - **A photo is drawn again before it is kept**, even if it is small enough already. That is what leaves its EXIF behind. Nothing for photos may use the network. `tests/photoload.test.js` checks both.
-- **Everything waits for the 3D view.** With the air on it draws all the time, and on a slow machine one frame can take longer than reading a whole photo. So it rests while it is scrolled out of sight. A screen on top of it should call `view.stop()` and `view.start()`.
+- **Everything waits for the 3D view.** With the air on it draws all the time, and on a slow machine one frame can take longer than reading a whole photo. So it rests while it is scrolled out of sight, and `app.js` stops it while a photo is open. Another screen on top of it should do the same.
 - **A wrong tap pulls the camera along**, so the marks around it look just as bad. That is why `photo/camera.js` leaves out each one in turn to see what gets better. Blaming whatever is more than some px off hits right marks most of the time.
+- **Four walls look the same from the opposite corner.** Without a door or window among the marks, a photo fits just as well the other way round, and only the drawing that was picked tells. Then `adviceOn()` asks for a look at the lines. Don't call such a photo right only because it fits.
 - **Defaults are not measurements.** `prepareRoom()` fills in lamps and a door is drawn 205 cm high. `landmarksOf()` takes the room file itself, so nobody is asked to mark a lamp that isn't there.
 - **Git ignores any folder called `photos`**, also inside `src/`, and says nothing. Hence `src/photo/`.
 - Solver limits: 131,072 cells and 120 cells along x (`MAXN`, `MAXNX` in `lbm.c`). `createGrid` uses bigger cells in big rooms to stay under them.

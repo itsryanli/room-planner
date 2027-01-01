@@ -49,7 +49,6 @@ async function boot() {
       location.href = location.pathname;
     },
   });
-  createPhotoPanel(raw.name === example.name ? null : (raw.name ?? ''));
   let room, catalog;
   const open = file => {
     room = prepareRoom(file, fans);
@@ -57,10 +56,12 @@ async function boot() {
   };
   try {
     open(raw);
+    createPhotoPanel(raw.name === example.name ? null : raw);
   } catch (error) {
     console.warn('This room file has problems, so the example is shown.', error);
     document.getElementById('message').textContent = `${error.message}. Showing the example room instead.`;
     open(example);
+    createPhotoPanel(null);
   }
   await startApp({ room, options, furniture: createFurniture(catalog), base: BASE });
 }

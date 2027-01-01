@@ -7,6 +7,7 @@
   --line: #ffffff3a;
   --chip: #f3dfc3;
   --chip-ink: #3a1c14;
+  --mark: #ffd23e;
 }
 * {
   box-sizing: border-box;
@@ -251,13 +252,21 @@ header p {
 #photos button {
   padding: 0;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
+  font-size: 14px;
 }
 #photos img {
   display: block;
   width: 100%;
-  height: 100%;
+  aspect-ratio: 4 / 3;
   object-fit: cover;
+}
+#photos span {
+  display: block;
+  padding: 4px 2px 5px;
+}
+.misfit,
+.wrong {
+  color: #ffc9b8;
 }
 #sun-at {
   flex: 1 1 260px;
@@ -339,15 +348,6 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 20px;
-}
-#photo {
-  width: min(1100px, calc(100vw - 24px));
-  padding: 14px;
-}
-#photo img {
-  width: 100%;
-  max-height: calc(100dvh - 180px);
-  object-fit: contain;
 }
 dialog::backdrop {
   background: #0009;
@@ -437,6 +437,238 @@ a {
 }
 #setup-problems {
   color: #ffc9b8;
+}
+
+#photo {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 12px;
+  border: 0;
+  border-radius: 0;
+  overscroll-behavior: contain;
+  touch-action: manipulation; /* pressing a button twice doesn't zoom in */
+}
+#photo[open] {
+  gap: 10px;
+  align-content: start;
+}
+#photo p {
+  color: var(--soft);
+  font-size: 15px;
+}
+#photo-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#photo-ask {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+}
+#photo-ask div {
+  display: grid;
+  gap: 4px;
+}
+#photo-ask h3 {
+  font-size: 18px;
+}
+#photo-sketch {
+  flex: none;
+  width: min(132px, calc(120px * var(--ratio)));
+}
+#photo-stage {
+  position: relative;
+  justify-self: center;
+  width: min(100%, calc((100dvh - 320px) * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.asking #photo-stage {
+  touch-action: none; /* a finger places a mark and doesn't scroll */
+  cursor: crosshair;
+}
+#photo-stage > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#photo-lines polygon {
+  fill: none;
+  stroke: #8ff5e4;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+#photo-lines {
+  filter: drop-shadow(0 0 1px #000);
+}
+#photo-lines .lit {
+  stroke-width: 3;
+  stroke-dasharray: 6 5;
+}
+#photo-marks b {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  margin: -7.5px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.5px #000a,
+    inset 0 0 0 1px #000a;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  text-indent: 14px;
+  text-shadow:
+    0 0 2px #000,
+    0 0 3px #000;
+}
+#photo-marks .now {
+  border-color: var(--mark);
+  color: var(--mark);
+}
+#photo-marks .wrong {
+  border-color: #ff6a4d;
+  color: #ffb3a3;
+}
+.lit {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+#photo-sketch polygon,
+#photo-views polygon {
+  fill: #ffffff14;
+  stroke: var(--soft);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+#photo-sketch .floor,
+#photo-views .floor {
+  fill: #0000004d;
+}
+#photo-sketch .ceiling,
+#photo-views .ceiling {
+  fill: #ffffff38;
+}
+#photo-sketch .window,
+#photo-views .window {
+  fill: #8ff5e4;
+}
+#photo-sketch .door,
+#photo-views .door {
+  fill: #00000066;
+}
+#photo-sketch,
+#photo-views svg {
+  display: block;
+  aspect-ratio: var(--ratio);
+  background: #00000030;
+  border-radius: 6px;
+}
+#photo-rest {
+  display: grid;
+  gap: 10px;
+}
+#photo-views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#photo-views button {
+  padding: 5px;
+}
+#photo-views svg {
+  width: min(100%, calc(16dvh * var(--ratio)));
+  margin: auto;
+}
+.picking #photo-stage {
+  width: min(100%, calc(40dvh * var(--ratio))); /* leaves room to see all the drawings with it */
+}
+.main {
+  background: var(--chip);
+  border-color: var(--chip);
+  color: var(--chip-ink);
+}
+.main:hover {
+  background: #fff;
+}
+#photo-do button {
+  min-width: 112px;
+}
+#photo-do select {
+  flex: 1 1 120px;
+}
+#photo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+#photo-list button {
+  width: 100%;
+  text-align: left;
+  font-weight: 400;
+}
+#photo-list em {
+  display: block;
+  color: #ffc9b8;
+  font-style: normal;
+  font-weight: 600;
+}
+#photo-list [aria-pressed='true'] em {
+  color: inherit;
+}
+#loupe {
+  position: fixed;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: #000;
+  box-shadow: 0 3px 14px #000a;
+  pointer-events: none;
+}
+/* with room beside the photo, everything else goes there */
+@media (min-aspect-ratio: 1 / 1) {
+  #photo[open] {
+    grid-template:
+      'photo top' auto
+      'photo ask' auto
+      'photo rest' 1fr / minmax(0, 1fr) min(340px, 40vw);
+    gap: 12px 16px;
+  }
+  #photo-top {
+    grid-area: top;
+  }
+  #photo-ask {
+    grid-area: ask;
+  }
+  #photo-rest {
+    grid-area: rest;
+    align-content: start;
+  }
+  #photo-stage,
+  .picking #photo-stage {
+    grid-area: photo;
+    align-self: start;
+    position: sticky;
+    top: 0;
+    width: min(100%, calc((100dvh - 24px) * var(--ratio)));
+  }
+  #photo-views svg {
+    width: min(100%, calc(max(90px, 50dvh - 95px) * var(--ratio)));
+  }
 }
 
 @media (max-width: 760px) {

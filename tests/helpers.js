@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
 import { catalogFor, createFurniture } from '../src/furniture.js';
 import { prepareRoom } from '../src/room.js';
 import { createRules } from '../src/rules.js';
@@ -46,4 +47,36 @@ export function seeded(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+const RAD = Math.PI / 180;
+const [LONG, SHORT] = [2016, 1512]; // px
+
+/**
+ * A made-up photo from corner 0 to 3, clockwise from the top left, held the way a person would. The camera is one of
+ * three.js, so that the solver is not checked against its own idea of a camera.
+ */
+export function shoot(room, corner, { lens = 13.4, random = seeded(corner), upright = false } = {}) {
+  const { width: w, length: l } = room.size;
+  const between = (a, b) => a + (b - a) * random();
+  const [atLeft, atTop] = [corner === 0 || corner === 3, corner < 2];
+  const [width, height] = upright ? [SHORT, LONG] : [LONG, SHORT];
+  const focal = (lens / Math.hypot(36, 24)) * Math.hypot(width, height);
+  const fov = (2 * Math.atan(height / 2 / focal)) / RAD;
+  const camera = new THREE.PerspectiveCamera(fov, width / height, 0.1, 1e4);
+  const [fromX, fromZ] = [between(25, 70), between(25, 70)];
+  camera.position.set(atLeft ? fromX : w - fromX, between(105, 165), atTop ? fromZ : l - fromZ);
+  camera.lookAt(atLeft ? w : 0, between(80, 170), atTop ? l : 0);
+  camera.rotateY(between(-12, 12) * RAD);
+  camera.rotateZ(between(-4, 4) * RAD);
+  camera.updateMatrixWorld();
+  /** Where a place in the room is in the photo, in px, or null if it isn't in it. */
+  const see = place => {
+    const point = new THREE.Vector3(...place);
+    if (point.clone().applyMatrix4(camera.matrixWorldInverse).z > -10) return null;
+    point.project(camera);
+    const [x, y] = [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
+    return x > 10 && x < width - 10 && y > 10 && y < height - 10 ? [x, y] : null;
+  };
+  return { camera, width, height, see };
 }
