@@ -9,6 +9,8 @@ const change = edit => {
   return room;
 };
 
+const sun = { wall: 'right', bearing: 270, lat: 51.5, lon: -0.1 };
+
 describe('room files', () => {
   it('accepts rooms with the door on another wall', () => expect(validateRoom(wideRoom)).toEqual([]));
 
@@ -19,8 +21,19 @@ describe('room files', () => {
     ['a window on no wall', r => (r.windows[0].wall = 'north'), /needs a wall/],
     ['a fan outside the room', r => (r.fan.x = 900), /left wall/],
     ['a fan above the ceiling', r => (r.fan.bladeHeight = 400), /blade height/],
+    ['a sun without a place', r => (r.sun = { wall: 'right', bearing: 270 }), /latitude/],
+    ['a sun with empty values', r => (r.sun = { ...sun, bearing: null, lat: null }), /compass.*latitude/],
+    ['a sun on no wall', r => (r.sun = { ...sun, wall: 'west' }), /needs a wall/],
+    ['a compass direction past north', r => (r.sun = { ...sun, bearing: 400 }), /between 0 and 360/],
+    ['a place off the map', r => (r.sun = { ...sun, lon: 200 }), /longitude/],
   ])('explains %s', (_, edit, message) => {
     expect(validateRoom(change(edit)).join(' ')).toMatch(message);
+  });
+
+  it('takes a direction and a place for the sun', () => {
+    expect(validateRoom({ ...example, sun })).toEqual([]);
+    expect(prepareRoom({ ...example, sun }, fans).sun.topBearing).toBe(180); // west on the right, so south on top
+    expect(prepareRoom(example, fans).sun).toBeNull();
   });
 
   const window = { wall: 'top', from: 50, to: 150, sill: 90, head: 210 };

@@ -33,6 +33,7 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/rules.js` | What fits: overlaps, doors, drawers, walkways, fan clearance |
 | `src/search.js` | Simulated annealing, best spots for one piece, starting layouts |
 | `src/priorities.js` | What "best" means |
+| `src/sun.js` | Where the sun is, and which parts of the room it reaches |
 | `src/fans.js` | Finding a fan by brand or model number, units on the box, and what to assume for a missing number |
 | `src/air/grid.js` | The simulation grid of a room |
 | `src/air/solver.js` | Wrapper around the WebAssembly solver |
@@ -40,10 +41,10 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/air/worker.js` | Runs the solver off the main thread. Messages are documented at the top. |
 | `src/scene/` | three.js: `shell.js` builds the room, `airview.js` draws the air, `planner3d.js` handles furniture and dragging |
 | `solver/lbm.c` | D3Q19 lattice Boltzmann solver, no libc |
-| `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. |
+| `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. `places.json` has a rough place for each time zone and is made by `scripts/build-places.mjs`. |
 | `public/rooms/` | Room files. See `docs/ROOM_FORMAT.md`. |
 
-`src/pieces.js`, `furniture.js`, `room.js`, `rules.js`, `search.js` and most of `src/air/` don't touch the DOM. Keep it that way: tests and the worker import them.
+`src/pieces.js`, `furniture.js`, `room.js`, `rules.js`, `search.js`, `fans.js`, `sun.js` and most of `src/air/` don't touch the DOM. Keep it that way: tests and the worker import them.
 
 ## Conventions
 

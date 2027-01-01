@@ -27,12 +27,15 @@ Draw the room as seen from above. `x` runs from the left wall to the right wall.
 | `fan.sweep` | this or `fan.model` | Blade size from tip to tip, in cm. |
 | `fan.airDelivery`, `fan.airVelocity` | no | On High, in m³/min and m/min. Without an air delivery, one that is usual for the blade size is assumed, and the page says that it is a guess. |
 | `fan.blades` | no | How many blades to draw. 5 by default. |
+| `sun` | no | Which way the room faces and where it is, for the sunlight view. See below. |
 | `lamps` | no | `[x, z]` of each ceiling lamp. Four evenly spaced ones by default. |
 | `colors` | no | `{ "accentWall": "top", "accent": "#B8664A", "walls": "#D9C4A5" }` |
 | `furniture` | no | Furniture that only you have. See below. |
 | `goals` | no | Your own choices for **Find the best layout for**, written like the ones in `src/priorities.js`. One with the same id replaces the general one. |
 | `models` | no | A `.glb` file with 3D models for your own furniture, such as `rooms/local/my-room.glb`. |
 | `layouts` | no | Your own ready-made layouts by id. They are listed first, before the general ones in `public/data/layout-options.json`. One with the same id replaces the general one. |
+
+`sun` is `{ "wall": "right", "bearing": 270, "lat": 51.5, "lon": -0.1, "timeZone": "Europe/London" }`. `bearing` is the compass direction you look in when you stand inside and face that wall: 0 is north, 90 is east. `lat` and `lon` are degrees, south and west are negative, and one decimal is plenty. `timeZone` gives clock times, and without it they follow the sun. Leave `sun` out of a room file you share, because it says roughly where you live.
 
 A layout is a list of pieces, or `{ "name": "Guests", "pieces": [...] }` to choose what its button says. For each piece:
 

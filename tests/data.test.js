@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { validateRoom } from '../src/room.js';
-import { catalog, example, fans, options } from './helpers.js';
+import { catalog, example, fans, options, places } from './helpers.js';
 
 describe('data files', () => {
   it.each(Object.entries(catalog))('furniture: %s is complete', (id, f) => {
@@ -43,6 +43,11 @@ describe('data files', () => {
     const parts = meshes.flatMap(m => m.primitives);
     const used = new Set(parts.flatMap(p => [p.indices, ...Object.values(p.attributes)]));
     expect(used.size).toBe(accessors.length);
+  });
+
+  it('knows a rough place for a time zone, old names included', () => {
+    expect(places['Europe/London']).toEqual([51.5, -0.1]);
+    expect(places['Asia/Calcutta']).toEqual(places['Asia/Kolkata']);
   });
 
   it('the example room is valid', () => expect(validateRoom(example)).toEqual([]));

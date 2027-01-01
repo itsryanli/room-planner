@@ -10,6 +10,7 @@ export const catalog = json('public/data/furniture.json');
 export const fans = json('public/data/fans.json');
 export const options = json('public/data/layout-options.json');
 export const example = json('public/rooms/example.json');
+export const places = json('public/data/places.json');
 export const wasm = () =>
   new WebAssembly.Module(readFileSync(new URL('../src/air/lbm.wasm', import.meta.url)));
 

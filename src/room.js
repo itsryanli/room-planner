@@ -53,6 +53,14 @@ export function validateRoom(raw) {
       if (a.wall === b.wall && a.from < b.to && b.from < a.to && a.sill < b.head && b.sill < a.head)
         bad.push(`${a.name[0].toUpperCase()}${a.name.slice(1)} and ${b.name} overlap`);
   });
+  if (raw.sun) {
+    const { wall, bearing, lat, lon } = raw.sun;
+    const within = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+    if (!WALLS.includes(wall)) bad.push(`The sun needs a wall: ${WALLS.join(', ')}`);
+    if (!within(bearing, 0, 360)) bad.push('The compass direction should be between 0 and 360');
+    if (!within(lat, -90, 90) || !within(lon, -180, 180))
+      bad.push('The sun needs a latitude (-90 to 90) and a longitude (-180 to 180)');
+  }
   if (!fan) bad.push('The fan is missing');
   else {
     num(fan.x, 'Fan distance from the left wall', 40, size.width - 40);
@@ -114,14 +122,22 @@ export function prepareRoom(raw, fans) {
       rect: stripAt(size, w.wall, w.from + 2, w.to - 2, 60),
       sill: w.sill ?? 90,
     })),
+    /** Place and compass bearing for src/sun.js, or null until they are filled in. */
+    sun: raw.sun ? { ...raw.sun, topBearing: topBearing(raw.sun.wall, raw.sun.bearing) } : null,
     /** Solid boxes that never move: drawn-back curtains. */
     fixtures: windows.filter(w => w.curtains).flatMap(w => curtainBoxes(size, w)),
   };
 }
 
+/** The compass bearing the top wall faces, from the bearing of any wall. Walls run clockwise from the top. */
+export const topBearing = (wall, bearing) => (bearing - 90 * WALLS.indexOf(wall) + 720) % 360;
+
+/** How far each bunch of drawn-back curtain covers the window, cm. */
+export const curtainWidth = win => Math.min(47, (win.to - win.from) * 0.26);
+
 /** Two bunches of curtain, each about a quarter of the window wide. */
 export function curtainBoxes(size, win) {
-  const bunch = Math.min(47, (win.to - win.from) * 0.26);
+  const bunch = curtainWidth(win);
   const y0 = Math.max(0, (win.sill ?? 90) - 6);
   const y1 = (win.head ?? 210) + 8;
   return [
