@@ -23,10 +23,8 @@ Wide lenses bend straight lines near the edges. The old photos had this correcte
 
 ## 2. A better setup form
 
-- Draw the plan next to the form while typing, so a door on the wrong wall is obvious.
-- More than one window, and doors that open outwards or slide.
+- Doors that open outwards or slide.
 - Move the fan to the middle when the room size changes, unless it was set by hand.
-- Add your own furniture with just a name and a size.
 
 ## 3. More fans
 

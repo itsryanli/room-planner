@@ -1,86 +1,48 @@
-// A small form that edits a room file. Kept simple on purpose: see docs/ROADMAP.md for what comes next.
-import { validateRoom } from './room.js';
+// The "Set up your room" form: it edits a room file (docs/ROOM_FORMAT.md). Its parts are in src/setup/.
+import { WALLS, validateRoom } from './room.js';
+import { plainEditor } from './setup/fields.js';
+import { drawPlan } from './setup/plan.js';
+import { windowEditor } from './setup/windows.js';
 
 const $ = id => document.getElementById(id);
-const WALLS = ['top', 'right', 'bottom', 'left'];
-
-const read = (object, path) => path.split('.').reduce((o, k) => o?.[k], object);
-function write(object, path, value) {
-  const keys = path.split('.');
-  const last = keys.pop();
-  const parent = keys.reduce((o, k) => (o[k] ??= {}), object);
-  if (value === undefined) delete parent[last];
-  else parent[last] = value;
-}
-
-const GROUPS = [
-  ['Room, cm', [['size.width', 'Width'], ['size.length', 'Length'], ['size.height', 'Ceiling height']]],
-  ['Door, cm along its wall from the left or top', [['door.wall', 'Wall', WALLS], ['door.from', 'From'], ['door.to', 'To'], ['door.hinge', 'Hinge at', ['from', 'to']]]],
-  ['Window, cm along its wall from the left or top', [['window.wall', 'Wall', ['none', ...WALLS]], ['window.from', 'From'], ['window.to', 'To'], ['window.sill', 'Bottom'], ['window.head', 'Top']]],
-  ['Wall socket for the desk', [['socket.wall', 'Wall', ['none', ...WALLS]], ['socket.at', 'At']]],
-  ['Ceiling fan', [['fan.model', 'Model', 'fans'], ['fan.x', 'From left wall'], ['fan.z', 'From top wall'], ['fan.bladeHeight', 'Blades above floor']]],
-  ['Fan numbers, only if your model is not listed', [['fan.sweep', 'Blade span, cm'], ['fan.airDelivery', 'Air delivery, m³/min'], ['fan.airVelocity', 'Air velocity, m/min']]],
-]; // prettier-ignore
 
 export function setupDialog({ fans, raw, onSave }) {
   const dialog = $('setup');
   const fields = $('setup-fields');
+  const models = [['', 'Not listed'], ...Object.entries(fans).map(([id, fan]) => [id, fan.name])];
+  const editors = [
+    plainEditor('Room, cm', [['size.width', 'Width'], ['size.length', 'Length'], ['size.height', 'Ceiling height']]),
+    plainEditor('Door, cm along its wall from the left or top', [['door.wall', 'Wall', WALLS], ['door.from', 'From'], ['door.to', 'To'], ['door.hinge', 'Hinge at', ['from', 'to']]]),
+    windowEditor(redraw, collect),
+    plainEditor('Wall socket for the desk', [['socket.wall', 'Wall', ['none', ...WALLS]], ['socket.at', 'At']]),
+    plainEditor('Ceiling fan', [['fan.model', 'Model', models], ['fan.x', 'From left wall'], ['fan.z', 'From top wall'], ['fan.bladeHeight', 'Blades above floor']]),
+    plainEditor('Fan numbers, only if your model is not listed', [['fan.sweep', 'Blade span, cm'], ['fan.airDelivery', 'Air delivery, m³/min'], ['fan.airVelocity', 'Air velocity, m/min']]),
+  ]; // prettier-ignore
+  fields.append(...editors.map(e => e.element));
+  fields.addEventListener('input', redraw);
 
-  function fill(room) {
-    const source = {
-      ...room,
-      window: room.windows?.[0] || { wall: 'none' },
-      socket: room.socket || { wall: 'none' },
-    };
-    fields.textContent = '';
-    for (const [title, inputs] of GROUPS) {
-      const group = document.createElement('fieldset');
-      const legend = document.createElement('legend');
-      legend.textContent = title;
-      group.append(legend);
-      for (const [path, name, choices] of inputs) {
-        const label = document.createElement('label');
-        label.textContent = name;
-        const input = document.createElement(choices ? 'select' : 'input');
-        input.dataset.path = path;
-        if (choices === 'fans') {
-          input.append(new Option('Not listed', ''));
-          for (const [id, fan] of Object.entries(fans)) input.append(new Option(fan.name, id));
-        } else if (choices) for (const c of choices) input.append(new Option(c, c));
-        else Object.assign(input, { type: 'number', step: 'any', inputMode: 'decimal' });
-        input.value = read(source, path) ?? '';
-        label.append(input);
-        group.append(label);
-      }
-      fields.append(group);
-    }
+  function redraw() {
+    const room = collect();
+    drawPlan($('setup-plan'), { ...room, fan: { ...fans[room.fan.model], ...room.fan } });
     $('setup-problems').textContent = '';
+  }
+  function fill(room) {
+    for (const editor of editors) editor.fill(room);
+    redraw();
   }
 
   /** The form as a room file. Anything the form does not cover is kept from the room it started from. */
   function collect() {
     const room = structuredClone(raw);
-    for (const input of fields.querySelectorAll('[data-path]')) {
-      const { path } = input.dataset;
-      const value =
-        input.type === 'number'
-          ? input.value === ''
-            ? undefined
-            : Number(input.value)
-          : input.value || undefined;
-      write(room, path, value);
-    }
-    const { window: win } = room;
-    delete room.window;
-    const others = (raw.windows || []).slice(1);
-    room.windows =
-      win.wall === 'none' ? others : [{ curtains: true, ...raw.windows?.[0], ...win }, ...others];
-    if (room.socket?.wall === 'none' || room.socket?.at === undefined) delete room.socket;
-    // ready-made layouts and lamp positions only make sense for the size they were made for
-    if (JSON.stringify(room.size) !== JSON.stringify(raw.size)) {
+    for (const editor of editors) editor.read(room);
+    if (room.socket.wall === 'none' || room.socket.at === undefined) delete room.socket;
+    // ready-made layouts and lamp positions only make sense for the room they were made for
+    const changed = key => JSON.stringify(room[key]) !== JSON.stringify(raw[key]);
+    const example = room.name === 'Example bedroom';
+    if (changed('size') || (example && (changed('door') || changed('windows')))) {
       delete room.layouts;
       delete room.lamps;
-      if (room.name === 'Example bedroom') room.name = 'My room';
+      if (example) room.name = 'My room';
     }
     return room;
   }

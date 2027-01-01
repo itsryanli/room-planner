@@ -26,7 +26,7 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | --- | --- |
 | `src/main.js` | Loads data and the room, opens the app |
 | `src/app.js` | State, undo, saving, panel, worker messages |
-| `src/setup.js` | The "Set up your room" form |
+| `src/setup.js`, `src/setup/` | The "Set up your room" form. Each part of it is an editor with `fill(room)` and `read(room)`. |
 | `src/room.js` | Validates a room file and derives shapes from it (`prepareRoom`) |
 | `src/pieces.js` | Which piece is which: keys for several of one kind, and the starting layouts |
 | `src/furniture.js` | Which furniture a room knows (`catalogFor`), footprints, zones, boxes and probes. All geometry is here. |

@@ -316,11 +316,68 @@ legend {
   font-weight: 600;
   padding: 0 6px;
 }
+.windows {
+  display: grid;
+  gap: 14px;
+}
+.windows:empty {
+  display: none;
+}
+#setup {
+  scroll-padding: 240px 0 20px; /* keeps the focused field out from under the plan */
+}
+#setup-plan {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  width: calc(100% + 4px);
+  height: 210px;
+  margin: 0 -2px;
+  padding: 8px 0;
+  background: var(--deep);
+}
+#setup-plan text {
+  fill: var(--ink);
+  font-size: 22px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+.walls {
+  fill: #ffffff12;
+  stroke: var(--soft);
+  stroke-width: 5;
+}
+.door {
+  fill: #ffffff1f;
+}
+.fan {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 2;
+}
+.window {
+  fill: #8ff5e4;
+}
 #setup-problems {
   color: #ffc9b8;
 }
 
 @media (max-width: 760px) {
+  fieldset {
+    gap: 8px 12px;
+  }
+  fieldset input[type='number'] {
+    width: 72px;
+  }
+  #setup {
+    scroll-padding-top: 190px;
+  }
+  #setup-plan {
+    height: 164px;
+  }
+  #setup-plan text {
+    font-size: 27px;
+  }
   #stage {
     width: 100%;
     aspect-ratio: 1 / 1.13;

@@ -1,6 +1,7 @@
 // Reads a room file (see docs/ROOM_FORMAT.md), checks it, and works out the shapes the rest of the app needs.
 
-const WALLS = ['top', 'right', 'bottom', 'left'];
+export const WALLS = ['top', 'right', 'bottom', 'left'];
+export const MAX_WINDOWS = 8;
 
 /** Length of a wall in cm. */
 const wallLength = (size, wall) => (wall === 'top' || wall === 'bottom' ? size.width : size.length);
@@ -35,7 +36,22 @@ export function validateRoom(raw) {
   };
   if (door) opening(door, 'The door');
   else bad.push('The door is missing');
-  windows.forEach((w, i) => opening(w, `Window ${i + 1}`));
+  if (windows.length > MAX_WINDOWS) bad.push(`A room can have up to ${MAX_WINDOWS} windows`);
+  windows.forEach((w, i) => {
+    const { sill = 90, head = 210 } = w;
+    opening(w, `Window ${i + 1}`);
+    if (!(sill >= 0 && head > sill && head <= size.height))
+      bad.push(`Window ${i + 1} has to fit between the floor and the ceiling`);
+  });
+  const holes = [
+    ...(door ? [{ name: 'the door', sill: 0, head: 205, ...door }] : []),
+    ...windows.map((w, i) => ({ name: `window ${i + 1}`, sill: 90, head: 210, ...w })),
+  ];
+  holes.forEach((a, i) => {
+    for (const b of holes.slice(i + 1))
+      if (a.wall === b.wall && a.from < b.to && b.from < a.to && a.sill < b.head && b.sill < a.head)
+        bad.push(`${a.name[0].toUpperCase()}${a.name.slice(1)} and ${b.name} overlap`);
+  });
   if (!fan) bad.push('The fan is missing');
   else {
     num(fan.x, 'Fan distance from the left wall', 40, size.width - 40);
