@@ -320,8 +320,29 @@ legend {
   display: grid;
   gap: 14px;
 }
-.windows:empty {
+.windows:empty,
+.matches:empty {
   display: none;
+}
+.matches {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.matches button {
+  text-align: left;
+}
+input[type='search'] {
+  width: 230px;
+}
+.asked {
+  white-space: pre-line; /* a question to copy by hand keeps its lines */
+}
+label select {
+  flex: none;
+}
+a {
+  color: inherit;
 }
 #setup {
   scroll-padding: 240px 0 20px; /* keeps the focused field out from under the plan */

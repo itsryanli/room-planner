@@ -1,5 +1,7 @@
 // The "Set up your room" form: it edits a room file (docs/ROOM_FORMAT.md). Its parts are in src/setup/.
+import { fanProblems } from './fans.js';
 import { WALLS, validateRoom } from './room.js';
+import { fanEditor } from './setup/fan.js';
 import { plainEditor } from './setup/fields.js';
 import { drawPlan } from './setup/plan.js';
 import { windowEditor } from './setup/windows.js';
@@ -9,14 +11,13 @@ const $ = id => document.getElementById(id);
 export function setupDialog({ fans, raw, onSave }) {
   const dialog = $('setup');
   const fields = $('setup-fields');
-  const models = [['', 'Not listed'], ...Object.entries(fans).map(([id, fan]) => [id, fan.name])];
   const editors = [
     plainEditor('Room, cm', [['size.width', 'Width'], ['size.length', 'Length'], ['size.height', 'Ceiling height']]),
     plainEditor('Door, cm along its wall from the left or top', [['door.wall', 'Wall', WALLS], ['door.from', 'From'], ['door.to', 'To'], ['door.hinge', 'Hinge at', ['from', 'to']]]),
     windowEditor(redraw, collect),
     plainEditor('Wall socket for the desk', [['socket.wall', 'Wall', ['none', ...WALLS]], ['socket.at', 'At']]),
-    plainEditor('Ceiling fan', [['fan.model', 'Model', models], ['fan.x', 'From left wall'], ['fan.z', 'From top wall'], ['fan.bladeHeight', 'Blades above floor']]),
-    plainEditor('Fan numbers, only if your model is not listed', [['fan.sweep', 'Blade span, cm'], ['fan.airDelivery', 'Air delivery, m³/min'], ['fan.airVelocity', 'Air velocity, m/min']]),
+    fanEditor(fans, redraw),
+    plainEditor('Where the fan hangs, cm', [['fan.x', 'From left wall'], ['fan.z', 'From top wall'], ['fan.bladeHeight', 'Blades above floor']]),
   ]; // prettier-ignore
   fields.append(...editors.map(e => e.element));
   fields.addEventListener('input', redraw);
@@ -49,9 +50,7 @@ export function setupDialog({ fans, raw, onSave }) {
 
   function problemsOf(room) {
     const problems = validateRoom(room);
-    if (!fans[room.fan?.model] && !(room.fan?.sweep > 0 && room.fan?.airDelivery > 0))
-      problems.push('Pick a fan model, or type in its blade span and air delivery');
-    return problems;
+    return problems.length ? problems : fanProblems({ ...fans[room.fan.model], ...room.fan }, room.size);
   }
 
   $('open-setup').onclick = () => {

@@ -584,6 +584,9 @@ export async function startApp({ room, options: presets, furniture, base }) {
   // ---------------------------------------------------------------- start
   $('room-name').textContent = room.name || 'Room planner';
   $('room-size').textContent = `${room.w} × ${room.d} cm, ceiling ${room.h} cm`;
+  $('fan-name').textContent =
+    (room.fan.name ?? `Your own fan, ${Math.round(room.fan.sweep)} cm across`) +
+    (room.fan.estimate ? '. Its airflow is a guess, so use these speeds only to compare layouts.' : '');
   const view = await createPlanner({
     canvas: $('view'),
     tags: $('tags'),
