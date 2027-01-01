@@ -13,7 +13,8 @@ import {
   windowTimes,
   zoneOffset,
 } from '../src/sun.js';
-import { example, fans } from './helpers.js';
+import { sunOf } from '../src/setup/sun.js';
+import { example, fans, places } from './helpers.js';
 
 const london = { lat: 51.5, lon: -0.1, timeZone: 'Europe/London' };
 const sydney = { lat: -33.9, lon: 151.2, timeZone: 'Australia/Sydney' };
@@ -69,6 +70,43 @@ describe('where the sun is', () => {
 });
 
 describe('which way the room faces', () => {
+  const at = (lat, lon) => ({ wall: 'right', bearing: 270, lat, lon });
+  const clockAt = (place, zone, saved = {}) => sunOf(place, saved, { zone }, places).timeZone;
+  it('rounds the place to about 10 km', () => {
+    const typed = at(51.50735, -0.12776);
+    expect(sunOf(typed, {}, { zone: 'Europe/London' }, places)).toEqual({
+      ...at(51.5, -0.1),
+      timeZone: 'Europe/London',
+    });
+  });
+  it('keeps the clock of a saved place, also on a trip', () => {
+    const saved = { ...at(51.5, -0.1), timeZone: 'Europe/London' };
+    expect(sunOf({ ...at(51.5, -0.1), bearing: 90 }, saved, { zone: 'Australia/Sydney' }, places)).toEqual({
+      ...saved,
+      bearing: 90,
+    });
+    expect(clockAt(at(51.6, -0.3), 'Australia/Sydney', saved)).toBe('Europe/London');
+    const kashgar = { ...at(39.5, 76), timeZone: 'Asia/Shanghai' }; // a long way from Shanghai, and right
+    expect(clockAt(at(39.5, 76), 'Europe/London', kashgar)).toBe('Asia/Shanghai');
+  });
+  it('trusts the clock of the device where the device is', () => {
+    const found = (place, zone) => sunOf(place, {}, { zone, located: true }, places).timeZone;
+    expect(found(at(39.5, 76), 'Asia/Shanghai')).toBe('Asia/Shanghai');
+  });
+  it('trusts the clock of the device for a typed place that is not too far off', () => {
+    expect(clockAt(at(42.2, -8.7), 'Europe/Madrid')).toBe('Europe/Madrid'); // Vigo is nearer to Lisbon
+    expect(clockAt(at(19.1, 72.9), 'Asia/Kolkata')).toBe('Asia/Kolkata'); // Mumbai is nearer to Karachi
+  });
+  it('takes the nearest time zone for a room somewhere else', () => {
+    expect(clockAt(at(39.7, -105), 'America/New_York')).toBe('America/Denver');
+    expect(clockAt(at(41.9, -87.6), 'America/New_York')).toBe('America/Chicago');
+    expect(clockAt(at(48.9, 2.4), 'Europe/London')).toBe('Europe/Paris');
+    expect(clockAt(at(36.2, -115.1), 'America/New_York')).toBe('America/Los_Angeles'); // Las Vegas isn't listed
+    const saved = { ...at(51.5, -0.1), timeZone: 'Europe/London' };
+    expect(clockAt(at(-33.9, 151.2), 'Europe/London', saved)).toBe('Australia/Sydney');
+    expect(clockAt(at(-17, -179.9), 'UTC')).toBe('Pacific/Fiji'); // across the date line from the rest of it
+    expect(clockAt(at(51.5, -0.1), undefined)).toBe('Europe/London');
+  });
   it('works out the top wall from any wall', () => {
     expect(topBearing('top', 0)).toBe(0);
     expect(topBearing('right', 90)).toBe(0);

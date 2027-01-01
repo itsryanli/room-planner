@@ -30,15 +30,17 @@ async function findRoom() {
 }
 
 async function boot() {
-  const [general, fans, options, example, raw] = await Promise.all([
+  const [general, fans, options, places, example, raw] = await Promise.all([
     getJson('data/furniture.json'),
     getJson('data/fans.json'),
     getJson('data/layout-options.json'),
+    getJson('data/places.json'),
     getJson('rooms/example.json'),
     findRoom(),
   ]);
   setupDialog({
     fans,
+    places,
     raw,
     onSave(next) {
       if (next) localStorage.setItem(ROOM_KEY, JSON.stringify(next));

@@ -1,5 +1,6 @@
 // A small plan of the room, redrawn while the setup form is filled in. Numbers that make no sense yet are left out.
-import { stripAt } from '../room.js';
+import { stripAt, topBearing } from '../room.js';
+import { sunDirection } from '../sun.js';
 
 function shape(name, attributes, text = '') {
   const node = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -8,10 +9,11 @@ function shape(name, attributes, text = '') {
   return node;
 }
 
-export function drawPlan(svg, { size, door, windows = [], fan }) {
+export function drawPlan(svg, { size, door, windows = [], fan, sun }) {
   const { width, length } = size;
   if (!(width > 0 && length > 0)) return;
-  svg.setAttribute('viewBox', `-8 -8 ${width + 16} ${length + 16}`);
+  const edge = sun ? 44 : 8; // leaves space for the N outside the walls
+  svg.setAttribute('viewBox', `${-edge} ${-edge} ${width + 2 * edge} ${length + 2 * edge}`);
   /** A box against the wall, `depth` cm deep. */
   const against = (o, depth, className) => {
     const [x0, x1, z0, z1] = stripAt(size, o.wall, o.from, o.to, depth);
@@ -30,5 +32,10 @@ export function drawPlan(svg, { size, door, windows = [], fan }) {
   windows.forEach((o, i) => {
     if (usable(o)) parts.push(against(o, 9, 'window'), middle(o, 50, i + 1));
   });
+  if (sun?.bearing >= 0) {
+    const [dx, , dz] = sunDirection({ altitude: 0, bearing: 0 }, topBearing(sun.wall, sun.bearing));
+    const reach = Math.min(width / 2 / Math.abs(dx), length / 2 / Math.abs(dz)) + 24;
+    parts.push(shape('text', { x: width / 2 + reach * dx, y: length / 2 + reach * dz }, 'N'));
+  }
   svg.replaceChildren(...parts);
 }

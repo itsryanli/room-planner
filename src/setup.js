@@ -4,11 +4,12 @@ import { WALLS, validateRoom } from './room.js';
 import { fanEditor } from './setup/fan.js';
 import { plainEditor } from './setup/fields.js';
 import { drawPlan } from './setup/plan.js';
+import { sunEditor } from './setup/sun.js';
 import { windowEditor } from './setup/windows.js';
 
 const $ = id => document.getElementById(id);
 
-export function setupDialog({ fans, raw, onSave }) {
+export function setupDialog({ fans, places, raw, onSave }) {
   const dialog = $('setup');
   const fields = $('setup-fields');
   const editors = [
@@ -18,6 +19,7 @@ export function setupDialog({ fans, raw, onSave }) {
     plainEditor('Wall socket for the desk', [['socket.wall', 'Wall', ['none', ...WALLS]], ['socket.at', 'At']]),
     fanEditor(fans, redraw),
     plainEditor('Where the fan hangs, cm', [['fan.x', 'From left wall'], ['fan.z', 'From top wall'], ['fan.bladeHeight', 'Blades above floor']]),
+    sunEditor(places, redraw),
   ]; // prettier-ignore
   fields.append(...editors.map(e => e.element));
   fields.addEventListener('input', redraw);
