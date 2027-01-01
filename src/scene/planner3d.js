@@ -301,6 +301,7 @@ export async function createPlanner({
   let fromAbove = true;
   let overlay = 'air'; // or 'sun', or null for the plain room
   let running = false;
+  let inSight = true;
   let disposed = false;
   let lastTime = 0;
   let framesLeft = 3; // the scene is only drawn while something changes
@@ -457,6 +458,7 @@ export async function createPlanner({
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
+    if (!inSight) return;
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     if (flight) {
@@ -514,6 +516,9 @@ export async function createPlanner({
     redraw();
   });
   resizer.observe(canvas);
+  // Moving air is drawn all the time. Scrolled out of sight, that only drains the battery and slows the page down.
+  const watcher = new IntersectionObserver(entries => (inSight = entries.at(-1).isIntersecting));
+  watcher.observe(canvas);
 
   // ---------------------------------------------------------------- pointer
   // From above, a finger on empty floor scrolls the page, and a finger on furniture drags it.
@@ -697,6 +702,7 @@ export async function createPlanner({
       disposed = true;
       running = false;
       resizer.disconnect();
+      watcher.disconnect();
       controls.dispose();
       tags.textContent = '';
       renderer.dispose();
