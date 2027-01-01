@@ -30,6 +30,8 @@ Open the address it prints and press **Set up your room**.
 
 The setup form covers one door, one window and one fan. For anything else, write a [room file](docs/ROOM_FORMAT.md), save it as `public/rooms/local/my-room.json` and open `http://localhost:5173/?room=my-room`. The `local` folder is ignored by git and left out of builds.
 
+A room file can also bring furniture that only you have, such as a piano or a cat tree. A name and a size are enough.
+
 ## Add a fan or furniture
 
 Fans are in `public/data/fans.json`. A fan needs its blade span and air delivery, both on the box or data sheet. Rated air velocity makes the speeds more accurate. Please link the source.

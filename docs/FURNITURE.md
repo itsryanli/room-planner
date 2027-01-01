@@ -2,13 +2,15 @@
 
 Each entry in `public/data/furniture.json` describes one piece at `rot: 0`, with its own middle at (0, 0). Lengths are in cm. A box is `[x0, x1, y0, y1, z0, z1]`, where y is the height above the floor.
 
+That file is for furniture many people have. Put a piece that only you have under `furniture` in your [room file](ROOM_FORMAT.md), with the same fields. There, `name` and `size` are enough. Without boxes, it counts as one solid box.
+
 | Field | Meaning |
 | --- | --- |
 | `name` | Shown on screen. Used in sentences as "The wardrobe". |
 | `size` | `w` along x, `d` along z, `h` high. The footprint is `w` × `d`. |
 | `solid` | Boxes that stop air. |
 | `porous` | Boxes that slow air, such as slats or open shelves. A seventh number sets how strongly, from 0 to 1. |
-| `probes` | Where a person sits or lies, by key. Each has a `label`, a `box` to measure the air in, and an optional `estimate` `[a, b]` for the instant guess. Add the key to `src/priorities.js` too. |
+| `probes` | Where a person sits or lies, by key. Each has a `label`, a `box` to measure the air in, and an optional `estimate` `[a, b]` for the instant guess. It only counts towards the best layout if a goal gives its key a weight: in `src/priorities.js`, or under `goals` in a room file. |
 | `checks` | Rules, see below. |
 | `back` | The side that has to stand against a wall: `x-`, `x+`, `z-` or `z+`. |
 | `occupies` | Extra floor that belongs to the piece, such as the desk's chair. |
@@ -18,6 +20,7 @@ Each entry in `public/data/furniture.json` describes one piece at `rot: 0`, with
 | `tall` | Shouldn't stand in front of a window. |
 | `drill` | Has to be fixed to the wall. |
 | `resizable` | `false` hides the size boxes. Leave it off otherwise. |
+| `shadow` | Its cell in the picture with the floor shadows, see below. |
 | `slide` | A part that slides out, such as the guest trundle. |
 | `hint`, `note` | Text shown when the piece is selected, or whenever it is in the room. |
 
@@ -34,4 +37,6 @@ Each check has a `key`, a `weight` (how much the search dislikes breaking it), a
 
 ## 3D models
 
-`public/models/furniture.glb` has one node per furniture id, in metres, standing on the floor with its middle at the origin. `furniture-light.webp` is its baked light on the second UV set, and `furniture-shadows.webp` holds the floor shadows. A piece without a node is drawn from its boxes, so you can add furniture without any 3D work.
+`public/models/furniture.glb` has one node per furniture id, in metres, standing on the floor with its middle at the origin. `furniture-light.webp` is its baked light on the second UV set. `furniture-shadows.webp` holds the floor shadows in 4 × 4 cells, counted from 0 along the bottom row and then upwards. A piece without a node is drawn from its boxes, so you can add furniture without any 3D work.
+
+Models for a piece of your own go in a `.glb` file next to your room file, named under `models`. They don't need baked light.

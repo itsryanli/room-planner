@@ -2,6 +2,7 @@
   "bed": {
     "name": "Bed",
     "size": { "w": 100, "d": 205, "h": 112 },
+    "shadow": 0,
     "required": true,
     "resizable": false,
     "solid": [
@@ -56,6 +57,7 @@
     ],
     "slide": {
       "node": "trundle",
+      "shadow": 8,
       "check": "trundle",
       "distance": 90,
       "label": "Pull out trundle"
@@ -64,6 +66,7 @@
   "desk": {
     "name": "Desk",
     "size": { "w": 145, "d": 60, "h": 134 },
+    "shadow": 3,
     "required": true,
     "resizable": false,
     "back": "z+",
@@ -117,6 +120,7 @@
   "wardrobe": {
     "name": "Wardrobe",
     "size": { "w": 45.7, "d": 91.5, "h": 183 },
+    "shadow": 9,
     "back": "x+",
     "tall": true,
     "solid": [
@@ -143,6 +147,7 @@
   "drawer-tower": {
     "name": "Drawer tower",
     "size": { "w": 54, "d": 44, "h": 188 },
+    "shadow": 4,
     "back": "x-",
     "tall": true,
     "solid": [
@@ -168,6 +173,7 @@
   "ladder-shelf": {
     "name": "Ladder shelf",
     "size": { "w": 35, "d": 60, "h": 148 },
+    "shadow": 5,
     "back": "x+",
     "tall": true,
     "porous": [
@@ -194,6 +200,7 @@
   "bookcase": {
     "name": "Bookcase",
     "size": { "w": 28, "d": 80, "h": 202 },
+    "shadow": 2,
     "back": "x-",
     "tall": true,
     "drill": true,
@@ -221,6 +228,7 @@
   "pullup-tower": {
     "name": "Pull-up tower",
     "size": { "w": 87, "d": 90, "h": 214 },
+    "shadow": 7,
     "porous": [
       [-43.5, 43.5, 0, 214, -42, 42, 0.02]
     ],
@@ -244,6 +252,7 @@
   "bench": {
     "name": "Bench",
     "size": { "w": 48, "d": 106, "h": 49 },
+    "shadow": 1,
     "movable": true,
     "solid": [
       [-13, 13, 43, 49, -53, 53]
@@ -277,6 +286,7 @@
   "sim-rig": {
     "name": "Sim rig",
     "size": { "w": 65, "d": 165, "h": 125 },
+    "shadow": 6,
     "solid": [
       [-25, 25, 22, 40, 12, 58],
       [-25, 25, 40, 105, 58, 74],

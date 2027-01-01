@@ -19,13 +19,16 @@ export async function startApp({ room, options, furniture, base }) {
   const rules = createRules(room, furniture);
   const { search, bestSpots, layoutFor } = createSearch(room, furniture, rules);
   const grid = createGrid(room);
+  const goals = { ...PRIORITIES, ...room.goals };
+  const airFor = (goal, speeds) => airScore(speeds, goals[goal].weights);
   const storeKey = `room-planner:layouts:${room.name}:${room.w}x${room.d}`;
 
   let layout = [];
   let current = -1; // index of the selected piece
   let option = Object.keys(options)[0];
   let priority = 'all';
-  let saved = [];
+  const saved = [];
+  const hidden = []; // saved layouts with a piece this room doesn't know now: kept, but not offered
   let spots = [];
   let speeds = {}; // m/s, estimated or simulated
   let progress = 0; // of the simulation of this layout, 0 to 1
@@ -45,7 +48,7 @@ export async function startApp({ room, options, furniture, base }) {
   function startingLayout(id) {
     if (room.layouts[id]) return withKeys(room.layouts[id]);
     if (!generated[id] || (baseline && !generated[id].withAir)) {
-      const value = baseline ? l => AIR_WEIGHT * airScore(estimate(l), 'all') : undefined;
+      const value = baseline ? l => AIR_WEIGHT * airFor('all', estimate(l)) : undefined;
       generated[id] = { layout: layoutFor(options[id].items, { value }), withAir: !!baseline };
       delete startSpeeds[id];
     }
@@ -59,7 +62,10 @@ export async function startApp({ room, options, furniture, base }) {
     l.every(p => catalog[p.id] && [p.x, p.z, p.rot].every(Number.isFinite));
   const store = () => {
     try {
-      localStorage.setItem(storeKey, JSON.stringify({ option, priority, layout, saved }));
+      localStorage.setItem(
+        storeKey,
+        JSON.stringify({ option, priority, layout, saved: [...saved, ...hidden] }),
+      );
     } catch {
       // private browsing: nothing is remembered
     }
@@ -67,11 +73,11 @@ export async function startApp({ room, options, furniture, base }) {
   const restore = () => {
     try {
       const data = JSON.parse(localStorage.getItem(storeKey));
+      for (const s of data?.saved || []) (usable(s.layout) ? saved : hidden).push(s);
       if (!usable(data?.layout)) return false;
       layout = withKeys(data.layout);
       if (options[data.option]) option = data.option;
-      if (PRIORITIES[data.priority]) priority = data.priority;
-      saved = (data.saved || []).filter(s => usable(s.layout));
+      if (goals[data.priority]) priority = data.priority;
       return true;
     } catch {
       return false;
@@ -152,7 +158,7 @@ export async function startApp({ room, options, furniture, base }) {
       return own.reduce((sum, key) => sum + (s[key] || 0), 0) / own.length;
     };
     const score = l =>
-      own.length ? ownSpeed(l) + 0.15 * airScore(estimate(l), 'all') : airScore(estimate(l), 'all');
+      own.length ? ownSpeed(l) + 0.15 * airFor('all', estimate(l)) : airFor('all', estimate(l));
     const elsewhere = list => list.filter(s => Math.hypot(s.x - p.x, s.z - p.z) > 25 || s.rot !== p.rot);
     const clean = bestSpots(layout, current, { score });
     spots = elsewhere(clean);
@@ -187,7 +193,7 @@ export async function startApp({ room, options, furniture, base }) {
     }
     const job = (finding = { id: Date.now() });
     clearSpots();
-    const value = l => AIR_WEIGHT * airScore(estimate(l), priority);
+    const value = l => AIR_WEIGHT * airFor(priority, estimate(l));
     const found = [];
     for (let k = 0; k < 7; k++) {
       showFinding(`Trying arrangements… ${k + 1} of 7`, k / 7);
@@ -207,14 +213,14 @@ export async function startApp({ room, options, furniture, base }) {
         worker.postMessage({ type: 'compare', id: job.id, layouts: finalists.map(f => f.layout) });
       });
       if (finding !== job) return;
-      finalists.forEach((f, i) => (f.score = AIR_WEIGHT * airScore(probes[i], priority) - f.penalty));
+      finalists.forEach((f, i) => (f.score = AIR_WEIGHT * airFor(priority, probes[i]) - f.penalty));
       finalists.sort((a, b) => b.score - a.score);
     }
     finding = null;
     showFinding('Find the best layout', 0);
     pushUndo();
     const fits = rules.check(finalists[0].layout).ok;
-    const goal = priority === 'all' ? 'overall' : `for: ${PRIORITIES[priority].name.toLowerCase()}`;
+    const goal = priority === 'all' ? 'overall' : `for: ${goals[priority].name.toLowerCase()}`;
     setLayout(
       finalists[0].layout,
       `The best layout I found ${goal}.${fits ? '' : ' Not everything fits, so see the list below.'} Undo takes you back.`,
@@ -323,6 +329,8 @@ export async function startApp({ room, options, furniture, base }) {
     $('slide').textContent = slide?.label || '';
     $('slide').setAttribute('aria-pressed', slidOut === keyOf(p));
   }
+  /** "Desk" only makes sense with a desk in the room. */
+  const offered = ({ needs }) => !needs || furniture.probes(layout).some(q => q.kind === needs);
   function drawChoices() {
     $('options').replaceChildren(
       ...Object.entries(options).map(([id, o]) =>
@@ -334,10 +342,10 @@ export async function startApp({ room, options, furniture, base }) {
       ),
     );
     $('priorities').replaceChildren(
-      ...Object.entries(PRIORITIES)
-        .filter(([, p]) => !p.needs || layout.some(q => q.id === p.needs))
-        .map(([id, p]) =>
-          button(p.name, id === priority, () => {
+      ...Object.entries(goals)
+        .filter(([, goal]) => offered(goal))
+        .map(([id, goal]) =>
+          button(goal.name, id === priority, () => {
             priority = id;
             store();
             drawChoices();
@@ -372,8 +380,7 @@ export async function startApp({ room, options, furniture, base }) {
     );
   }
   function drawAll() {
-    if (PRIORITIES[priority].needs && !layout.some(p => p.id === PRIORITIES[priority].needs))
-      priority = 'all';
+    if (!offered(goals[priority])) priority = 'all';
     drawSpeeds();
     drawFit();
     drawSelection();
@@ -386,7 +393,7 @@ export async function startApp({ room, options, furniture, base }) {
     if (i >= 0) return setLayout(layout.filter((_, k) => k !== i));
     layout = withKeys([...layout, rules.clampInside({ id, x: room.w / 2, z: room.d / 2, rot: 0 })]);
     current = layout.length - 1;
-    const score = l => airScore(estimate(l), 'all');
+    const score = l => airFor('all', estimate(l));
     const spot =
       bestSpots(layout, current, { score })[0] || bestSpots(layout, current, { score, allow: 1 })[0];
     if (spot) Object.assign(layout[current], { x: spot.x, z: spot.z, rot: spot.rot });
@@ -495,7 +502,7 @@ export async function startApp({ room, options, furniture, base }) {
     setLayout(last.layout);
   };
   $('save').onclick = () => {
-    const highest = saved.reduce((m, s) => Math.max(m, Number(s.name.split(' ')[1]) || 0), 0);
+    const highest = [...saved, ...hidden].reduce((m, s) => Math.max(m, Number(s.name.split(' ')[1]) || 0), 0);
     saved.push({ name: `Layout ${highest + 1}`, layout: copy(layout), option });
     store();
     drawChoices();

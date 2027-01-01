@@ -21,7 +21,7 @@ export function validateRoom(raw) {
     if (!Number.isFinite(v)) bad.push(`${name} is missing`);
     else if (v < lo || v > hi) bad.push(`${name} should be between ${lo} and ${hi} cm`);
   };
-  const { size, door, windows = [], fan } = raw || {};
+  const { size, door, windows = [], fan, furniture = {}, goals = {} } = raw || {};
   if (!size) return ['The room size is missing'];
   num(size.width, 'Room width', 180, 700);
   num(size.length, 'Room length', 180, 700);
@@ -42,6 +42,11 @@ export function validateRoom(raw) {
     num(fan.z, 'Fan distance from the top wall', 40, size.length - 40);
     num(fan.bladeHeight, 'Fan blade height', 180, size.height - 8);
   }
+  for (const [id, f] of Object.entries(furniture))
+    if (!f.name || !['w', 'd', 'h'].every(k => f.size?.[k] > 0))
+      bad.push(`Your own piece "${id}" needs a name and a size with w, d and h`);
+  for (const [id, goal] of Object.entries(goals))
+    if (!goal.name || !goal.weights) bad.push(`Your own goal "${id}" needs a name and weights`);
   return bad;
 }
 

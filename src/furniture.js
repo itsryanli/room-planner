@@ -33,7 +33,24 @@ export const overlaps = (a, b, slack = 0.5) =>
 
 const SIDES = { 'x-': [-1, 0], 'x+': [1, 0], 'z-': [0, -1], 'z+': [0, 1] };
 
-/** Geometry helpers bound to a furniture catalogue (public/data/furniture.json). */
+/**
+ * The general furniture (public/data/furniture.json) plus what this room's file brings along. For a piece of your
+ * own a name and a size are enough: it then counts as one solid box. Throws if a layout names an unknown piece.
+ */
+export function catalogFor(room, general) {
+  const catalog = { ...general };
+  for (const [id, own] of Object.entries(room.furniture ?? {})) {
+    const { w, d, h } = own.size;
+    const box = [-w / 2, w / 2, 0, h, -d / 2, d / 2];
+    catalog[id] = { group: 'Your own', solid: own.porous ? [] : [box], ...own };
+  }
+  for (const [id, saved] of Object.entries(room.layouts))
+    for (const p of saved.pieces ?? saved)
+      if (!catalog[p.id]) throw new Error(`The layout "${id}" has a piece that isn't in the list: ${p.id}`);
+  return catalog;
+}
+
+/** Geometry helpers bound to a furniture catalogue, from catalogFor(). */
 export function createFurniture(catalog) {
   const item = id => {
     const found = catalog[id];

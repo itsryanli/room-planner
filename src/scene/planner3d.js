@@ -13,10 +13,6 @@ import { buildShell } from './shell.js';
 const TEXTURE_OF = {
   bed: 'bed', oak: 'oak', rubber: 'mat', linen: 'linen', duvet: 'linen', rust: 'linen', curtain: 'linen', foam: 'linen',
 }; // prettier-ignore
-/** Order of the 4 x 4 cells in furniture-shadows.webp, bottom row first. */
-const SHADOW_ORDER = [
-  'bed', 'bench', 'bookcase', 'desk', 'drawer-tower', 'ladder-shelf', 'sim-rig', 'pullup-tower', 'trundle', 'wardrobe',
-]; // prettier-ignore
 const TOP_FOV = 24;
 const BUTTON_BAR = 56; // px kept clear above the room in the top view
 
@@ -79,8 +75,9 @@ export async function createPlanner({
 
   // ---------------------------------------------------------------- files
   const names = ['tile', 'bed', 'oak', 'linen', 'mat'];
+  const count = names.length + (room.models ? 4 : 3);
   let loaded = 0;
-  const track = promise => promise.then(v => (onProgress(++loaded / (names.length + 3)), v));
+  const track = promise => promise.then(v => (onProgress(++loaded / count), v));
   const loadTexture = async (url, { light = false, repeat = false } = {}) => {
     const t = await track(new THREE.TextureLoader().loadAsync(base + url));
     t.flipY = false;
@@ -94,8 +91,15 @@ export async function createPlanner({
     return t;
   };
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [gltf, furnitureLight, shadowSheet, ...images] = await Promise.all([
+  /** Models that come with the room file. Without them, its own furniture is drawn as boxes. */
+  const loadOwn = path =>
+    loader.loadAsync(base + path).catch(error => {
+      console.warn(`${path} could not be opened, so its furniture is drawn as boxes.`, error);
+      return null;
+    });
+  const [gltf, ownModels, furnitureLight, shadowSheet, ...images] = await Promise.all([
     track(loader.loadAsync(`${base}models/furniture.glb`)),
+    room.models && track(loadOwn(room.models)),
     loadTexture('models/furniture-light.webp', { light: true }),
     loadTexture('models/furniture-shadows.webp'),
     ...names.map(n => loadTexture(`textures/${n}.jpg`, { repeat: true })),
@@ -111,23 +115,22 @@ export async function createPlanner({
   const shell = buildShell(room, textures);
   scene.add(shell.group);
 
-  const materials = {};
+  /** For furniture that the baked light doesn't cover. Without a glow of its own it would be black. */
+  const glow = m => Object.assign(m, { emissive: m.color, emissiveMap: m.map, emissiveIntensity: 0.6 });
   const models = {};
-  for (const node of [...gltf.scene.children]) {
+  const ready = new Set(); // several meshes can share a material
+  for (const node of [gltf, ownModels].flatMap(file => [...(file?.scene.children ?? [])])) {
     models[node.name] = node;
     node.traverse(mesh => {
-      if (!mesh.isMesh) return;
-      const name = mesh.material.name;
-      if (!materials[name]) {
-        const m = mesh.material.clone();
-        m.lightMap = m.metalness > 0.9 ? null : furnitureLight;
-        m.lightMapIntensity = Math.PI;
-        if (TEXTURE_OF[name]) m.map = textures[TEXTURE_OF[name]];
-        m.side = name === 'clear' || name === 'leaf' ? THREE.DoubleSide : THREE.FrontSide;
-        if (name === 'clear') Object.assign(m, { transparent: true, depthWrite: false });
-        materials[name] = m;
-      }
-      mesh.material = materials[name];
+      const m = mesh.material;
+      if (!mesh.isMesh || ready.has(m)) return;
+      ready.add(m);
+      m.map ??= textures[TEXTURE_OF[m.name]] ?? null;
+      if (m.map) m.map.anisotropy = 8;
+      m.side = m.name === 'clear' || m.name === 'leaf' ? THREE.DoubleSide : THREE.FrontSide;
+      if (m.name === 'clear') Object.assign(m, { transparent: true, depthWrite: false });
+      if (!mesh.geometry.hasAttribute('uv1')) glow(m);
+      else if (m.metalness <= 0.9) Object.assign(m, { lightMap: furnitureLight, lightMapIntensity: Math.PI });
     });
   }
 
@@ -138,8 +141,7 @@ export async function createPlanner({
     new THREE.Plane(new THREE.Vector3(0, 0, 1), 0),
     new THREE.Plane(new THREE.Vector3(0, 0, -1), D),
   ];
-  function shadowOf(name, opacity) {
-    const cell = SHADOW_ORDER.indexOf(name);
+  function shadowOf(cell, opacity) {
     const geometry = new THREE.PlaneGeometry(2.8, 2.8).rotateX(-Math.PI / 2);
     const uv = geometry.attributes.uv;
     for (let i = 0; i < 4; i++)
@@ -177,10 +179,10 @@ export async function createPlanner({
   const pieces = new Map(); // `kind/key` -> { group, label, slide }
   const pieceOf = p => pieces.get(`${p.id}/${keyOf(p)}`) ?? addPiece(p);
   function addPiece(p) {
-    const { model = p.id, slide } = item(p.id);
+    const { model = p.id, shadow, slide } = item(p.id);
     const group = new THREE.Group();
     group.add(models[model] ? models[model].clone() : placeholder(item(p.id)));
-    if (SHADOW_ORDER.includes(model)) group.add(shadowOf(model, { value: 1 }));
+    if (shadow !== undefined) group.add(shadowOf(shadow, { value: 1 }));
     group.visible = false;
     scene.add(group);
     const label = document.createElement('span');
@@ -191,7 +193,7 @@ export async function createPlanner({
     return piece;
   }
   /** The pull-out part of a bed. It gets brighter as it comes out, so it needs materials of its own. */
-  function slidingPart({ node, distance }) {
+  function slidingPart({ node, shadow, distance }) {
     const part = models[node].clone();
     const lit = [];
     part.traverse(mesh => {
@@ -199,24 +201,24 @@ export async function createPlanner({
     });
     const opacity = { value: 0 };
     const holder = new THREE.Group();
-    holder.add(part, shadowOf(node, opacity));
+    holder.add(part);
+    if (shadow !== undefined) holder.add(shadowOf(shadow, opacity));
     return { holder, lit, opacity, distance: distance / 100, at: 0, target: 0, side: -1 };
   }
-  /** Furniture without a model yet is drawn from its simulation boxes. */
+  /** Furniture without a model is drawn from its simulation boxes, in wood with dark edges. */
   function placeholder({ solid = [], porous = [] }) {
     const g = new THREE.Group();
-    const material = new THREE.MeshStandardMaterial({
-      color: '#c9b79c',
-      roughness: 0.8,
-      emissive: '#c9b79c',
-      emissiveIntensity: 0.35,
-    });
+    const material = glow(
+      new THREE.MeshStandardMaterial({ map: textures.oak, color: '#f0bd84', roughness: 0.8 }),
+    );
+    const edges = new THREE.LineBasicMaterial({ color: '#4a2b18' });
     for (const [x0, x1, y0, y1, z0, z1] of [...solid, ...porous]) {
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry((x1 - x0) / 100, (y1 - y0) / 100, (z1 - z0) / 100),
         material,
       );
       mesh.position.set((x0 + x1) / 200, (y0 + y1) / 200, (z0 + z1) / 200);
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), edges));
       g.add(mesh);
     }
     return g;

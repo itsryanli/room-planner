@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createFurniture } from '../src/furniture.js';
+import { catalogFor, createFurniture } from '../src/furniture.js';
 import { prepareRoom } from '../src/room.js';
 import { createRules } from '../src/rules.js';
 import { createSearch } from '../src/search.js';
@@ -24,8 +24,8 @@ export const wideRoom = {
 };
 
 export function setup(raw = example) {
-  const furniture = createFurniture(catalog);
   const room = prepareRoom(raw, fans);
+  const furniture = createFurniture(catalogFor(room, catalog));
   const rules = createRules(room, furniture);
   return { furniture, room, rules, ...createSearch(room, furniture, rules) };
 }

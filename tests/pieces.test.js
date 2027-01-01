@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withKeys } from '../src/pieces.js';
-import { airScore } from '../src/priorities.js';
+import { PRIORITIES, airScore } from '../src/priorities.js';
 import { example, setup } from './helpers.js';
 
 const { furniture, rules } = setup();
@@ -63,10 +63,9 @@ describe('several pieces of one kind', () => {
   });
 
   it('scores two beds by their average', () => {
-    const one = airScore({ pillow: 1, bed: 1, chair: 2 }, 'all');
-    expect(
-      airScore({ pillow: 0.5, bed: 1, chair: 2, 'pillow@bed-2': 1.5, 'bed@bed-2': 1 }, 'all'),
-    ).toBeCloseTo(one);
+    const { weights } = PRIORITIES.all;
+    const two = { pillow: 0.5, bed: 1, chair: 2, 'pillow@bed-2': 1.5, 'bed@bed-2': 1 };
+    expect(airScore(two, weights)).toBeCloseTo(airScore({ pillow: 1, bed: 1, chair: 2 }, weights));
   });
 
   it('places two desks one after the other, not in the same spot', () => {

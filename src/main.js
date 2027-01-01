@@ -1,6 +1,6 @@
 // Loads the data files and the room, then starts the app.
 import { startApp } from './app.js';
-import { createFurniture } from './furniture.js';
+import { catalogFor, createFurniture } from './furniture.js';
 import { prepareRoom } from './room.js';
 import { setupDialog } from './setup.js';
 
@@ -30,7 +30,7 @@ async function findRoom() {
 }
 
 async function boot() {
-  const [catalog, fans, options, example, raw] = await Promise.all([
+  const [general, fans, options, example, raw] = await Promise.all([
     getJson('data/furniture.json'),
     getJson('data/fans.json'),
     getJson('data/layout-options.json'),
@@ -46,13 +46,17 @@ async function boot() {
       location.href = location.pathname;
     },
   });
-  let room;
+  let room, catalog;
+  const open = file => {
+    room = prepareRoom(file, fans);
+    catalog = catalogFor(room, general);
+  };
   try {
-    room = prepareRoom(raw, fans);
+    open(raw);
   } catch (error) {
     console.warn('This room file has problems, so the example is shown.', error);
     document.getElementById('message').textContent = `${error.message}. Showing the example room instead.`;
-    room = prepareRoom(example, fans);
+    open(example);
   }
   await startApp({ room, options, furniture: createFurniture(catalog), base: BASE });
 }
