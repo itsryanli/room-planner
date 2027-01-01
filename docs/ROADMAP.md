@@ -6,15 +6,14 @@ Rough order. Each item is meant to be small enough for one branch.
 
 The idea: take four photos, one from each corner, at chest height with the phone's 0.5x lens. Tap a few known points in each, and the planner works out where the camera stood. Then it can show the new layout from exactly the same place, as a before and after slider.
 
-This worked in the version this project grew out of, but as a Python script with points typed in by hand. It has to become a screen. What works out the cameras is there already: `findCameras()` in `src/photo/camera.js`. Nothing in the page uses it yet.
+This worked in the version this project grew out of, but as a Python script with points typed in by hand. It has to become a screen. Both ends of it are there: photos can be added and stay on the device (`src/photopanel.js`), and `findCameras()` in `src/photo/camera.js` works out the cameras from marks. What is missing is the marking in between, so the photos don't do anything yet.
 
-1. **Load photos.** Keep them on the device: downscale to about 2000 px wide and store them in IndexedDB. Never upload them. Drop the EXIF, because it can hold the location. Nothing in it is needed: the focal length is worked out from the marks.
-2. **Mark points.** Offer what `landmarksOf()` lists for the room: ceiling and floor corners, door and window corners, lamps, the fan's hub, and the edges where walls meet. An edge can be tapped anywhere along it, because corners are often hidden behind furniture. A magnifier under the finger matters on a phone.
-3. **Say what is wrong.** Solve again after every tap. That takes about 10 ms for four photos on a computer, and up to a second while one of them doesn't fit.
+1. **Mark points.** Open the photo on the whole screen and offer what `landmarksOf()` lists for the room: ceiling and floor corners, door and window corners, lamps, the fan's hub, and the edges where walls meet. An edge can be tapped anywhere along it, because corners are often hidden behind furniture. A magnifier under the finger matters on a phone. Keep the marks in the photo's record: `keepPhoto()` replaces the one with the same id.
+2. **Say what is wrong.** Solve again after every tap. That takes about 10 ms for four photos on a computer, and up to a second while one of them doesn't fit.
    - Ask for six spots and two edges in each photo, spread out. A wrong tap was then named in 98% of made-up photos, and in 91% with five spots and no edges.
    - Show the names of wrong marks. If the same one is wrong in several photos, the room was measured wrong there.
    - If `within` is `Infinity`, the photo as a whole doesn't fit. Most likely the plan was held the wrong way round.
-4. **Show it.** Add the four views to the planner's camera and put a before and after slider on top.
+3. **Show it.** Add the four views to the planner's camera and put a before and after slider on top.
 
 Done when:
 

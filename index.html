@@ -124,6 +124,17 @@
             <p id="sun-needs"></p>
             <button id="sun-setup">Set it up</button>
           </section>
+          <section id="photo-panel" style="--phone: 8">
+            <h3>Photos of your room</h3>
+            <p id="photo-tip">
+              Take one from each corner, with the phone at chest height and its widest lens (0.5x). They stay
+              on this device.
+            </p>
+            <div id="photos"></div>
+            <button id="add-photos">Add photos</button>
+            <input type="file" id="photo-files" accept="image/*" multiple hidden />
+            <p id="photo-status" role="status"></p>
+          </section>
         </div>
       </div>
     </main>
@@ -133,6 +144,15 @@
       <p>Pick the closest match. You can type in its name and measurements next.</p>
       <div id="add-kinds"></div>
       <form method="dialog"><button>Cancel</button></form>
+    </dialog>
+
+    <dialog id="photo" aria-labelledby="photo-title">
+      <h2 id="photo-title"></h2>
+      <img id="photo-large" alt="" />
+      <form method="dialog" class="row">
+        <button>Close</button>
+        <button id="photo-remove">Remove photo</button>
+      </form>
     </dialog>
 
     <dialog id="setup">

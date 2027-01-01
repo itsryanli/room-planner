@@ -1,6 +1,7 @@
 // Loads the data files and the room, then starts the app.
 import { startApp } from './app.js';
 import { catalogFor, createFurniture } from './furniture.js';
+import { createPhotoPanel } from './photopanel.js';
 import { prepareRoom } from './room.js';
 import { setupDialog } from './setup.js';
 
@@ -48,6 +49,7 @@ async function boot() {
       location.href = location.pathname;
     },
   });
+  createPhotoPanel(raw.name === example.name ? null : (raw.name ?? ''));
   let room, catalog;
   const open = file => {
     room = prepareRoom(file, fans);
