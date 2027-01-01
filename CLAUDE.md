@@ -39,7 +39,8 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/air/solver.js` | Wrapper around the WebAssembly solver |
 | `src/air/baseline.js` | Empty-room airflow: seed, speed scale and instant estimate |
 | `src/air/worker.js` | Runs the solver off the main thread. Messages are documented at the top. |
-| `src/scene/` | three.js: `shell.js` builds the room, `airview.js` draws the air, `planner3d.js` handles furniture and dragging |
+| `src/sunpanel.js` | The "Direct sun" part under the plan |
+| `src/scene/` | three.js: `shell.js` builds the room, `airview.js` and `sunview.js` draw the air and the sun, `planner3d.js` handles furniture and dragging |
 | `solver/lbm.c` | D3Q19 lattice Boltzmann solver, no libc |
 | `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. `places.json` has a rough place for each time zone and is made by `scripts/build-places.mjs`. |
 | `public/rooms/` | Room files. See `docs/ROOM_FORMAT.md`. |

@@ -24,11 +24,35 @@
         <canvas id="view" aria-label="Your room from above. Drag a piece of furniture to move it."></canvas>
         <div id="tags"></div>
         <button id="toggle-3d" class="on-stage left">See it in 3D</button>
-        <button id="toggle-air" class="on-stage right" aria-pressed="true">Show air</button>
+        <div class="right" role="group" aria-label="Show on the plan">
+          <button id="show-air" class="on-stage" aria-pressed="true">Air</button>
+          <button id="show-sun" class="on-stage" aria-pressed="false" hidden>Sun</button>
+        </div>
         <div id="loading">
           <span>Loading the furniture</span><i><b></b></i>
         </div>
       </div>
+      <section class="box" id="sun" hidden>
+        <h3>Direct sun</h3>
+        <div class="row">
+          <label
+            >Month
+            <select id="sun-month"></select
+          ></label>
+          <button id="sun-day" aria-pressed="true">Whole day</button>
+          <label id="sun-at"
+            >Or at one time <input id="sun-time" type="range" min="0" step="1" /><span id="sun-clock"></span
+          ></label>
+        </div>
+        <ul id="sun-windows"></ul>
+        <p id="sun-lead">Direct sun in a day on any part of:</p>
+        <ul id="sun-places"></ul>
+        <p>
+          This is the 21st of the month, on a clear day with nothing outside. Buildings, trees and tall
+          furniture make it less. The picture shows the sun at about table height.
+          <span id="sun-zone"></span>
+        </p>
+      </section>
 
       <div id="panel">
         <div>
@@ -94,6 +118,11 @@
             <ul id="problems"></ul>
             <p id="fine"></p>
             <p id="notes"></p>
+          </section>
+          <section id="sun-missing" style="--phone: 7" hidden>
+            <h3>Direct sun</h3>
+            <p id="sun-needs"></p>
+            <button id="sun-setup">Set it up</button>
           </section>
         </div>
       </div>

@@ -7,6 +7,7 @@ import { AIR_WEIGHT, PRIORITIES, airScore } from './priorities.js';
 import { createRules } from './rules.js';
 import { createPlanner } from './scene/planner3d.js';
 import { createSearch } from './search.js';
+import { createSunPanel } from './sunpanel.js';
 
 const $ = id => document.getElementById(id);
 const copy = layout => layout.map(p => ({ ...p }));
@@ -37,7 +38,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
   let baseline = null;
   let estimate = () => ({});
   let slidOut = null; // key of the bed whose pull-out part is out
-  let showAir = true;
+  let overlay = 'air';
   let beforeDrag = null;
   let finding = null;
   const undoStack = [];
@@ -393,6 +394,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
     drawFit();
     drawSelection();
     drawChoices();
+    sun.setLayout(layout);
   }
 
   /** Put one more piece in its best free spot and select it. The spec is { id, name?, w?, d?, h? }. */
@@ -440,6 +442,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
       speeds = estimate(layout);
       progress = 0;
       drawSpeeds();
+      sun.setLayout(layout);
     },
     drop() {
       pushUndo(beforeDrag);
@@ -575,11 +578,14 @@ export async function startApp({ room, options: presets, furniture, base }) {
     view.lookFromAbove(above);
     $('toggle-3d').textContent = above ? 'See it in 3D' : 'From above';
   };
-  $('toggle-air').onclick = () => {
-    showAir = !showAir;
-    $('toggle-air').setAttribute('aria-pressed', showAir);
-    view.showAir(showAir);
-  };
+  /** Draw the air, the sun or neither (null) over the room. */
+  function show(name) {
+    overlay = name;
+    view.showOverlay(name);
+    $('sun').hidden = name !== 'sun';
+    for (const key of ['air', 'sun']) $(`show-${key}`).setAttribute('aria-pressed', key === name);
+  }
+  for (const key of ['air', 'sun']) $(`show-${key}`).onclick = () => show(overlay === key ? null : key);
 
   // ---------------------------------------------------------------- start
   $('room-name').textContent = room.name || 'Room planner';
@@ -598,6 +604,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
     onProgress: f => ($('loading').querySelector('b').style.width = `${f * 100}%`),
   });
   $('loading').remove();
+  const sun = createSunPanel({ room, furniture, paint: view.setSun });
   const cached = loadBaseline(room);
   if (cached) {
     baseline = cached;

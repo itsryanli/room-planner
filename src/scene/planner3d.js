@@ -8,6 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { keyOf } from '../pieces.js';
 import { createAirView } from './airview.js';
 import { buildShell } from './shell.js';
+import { createSunView } from './sunview.js';
 
 /** Which texture each furniture material uses. Everything else is a plain colour. */
 const TEXTURE_OF = {
@@ -270,13 +271,14 @@ export async function createPlanner({
   scene.add(fanRing);
 
   const airView = createAirView(room, grid, { streaks: smallScreen ? 480 : 900 });
-  scene.add(airView.group);
+  const sunView = createSunView(room);
+  scene.add(airView.group, sunView.mesh);
 
   // ---------------------------------------------------------------- state
   let layout = [];
   let current = -1;
   let fromAbove = true;
-  let showAir = true;
+  let overlay = 'air'; // or 'sun', or null for the plain room
   let running = false;
   let disposed = false;
   let lastTime = 0;
@@ -350,7 +352,8 @@ export async function createPlanner({
     camera.updateProjectionMatrix();
     shell.fan.visible = !flatView;
     fanRing.visible = flatView;
-    airView.group.visible = showAir && airView.ready;
+    airView.group.visible = overlay === 'air' && airView.ready;
+    sunView.mesh.visible = overlay === 'sun';
     selected.show(layout[current] ? footprint(layout[current]) : null, 0.02);
     renderer.render(scene, camera);
     placeLabels(flatView);
@@ -424,7 +427,7 @@ export async function createPlanner({
         redraw();
       } else g.rotation.y = angle;
     }
-    if (showAir && airView.ready && !calm) {
+    if (overlay === 'air' && airView.ready && !calm) {
       airView.step(dt);
       shell.fan.rotation.y -= dt * 9;
       redraw();
@@ -594,8 +597,14 @@ export async function createPlanner({
       airView.setField(field, scale);
       redraw();
     },
-    showAir(visible) {
-      showAir = visible;
+    /** Hours of sun per cell of the plan, and how many hours get the strongest colour. */
+    setSun(map, full) {
+      sunView.paint(map, full);
+      redraw();
+    },
+    /** What is drawn over the room: 'air', 'sun' or null. */
+    showOverlay(name) {
+      overlay = name;
       redraw();
     },
     /** Slide out the part of a bed that slides, to its left (-1) or right (1). */

@@ -12,14 +12,16 @@ const $ = id => document.getElementById(id);
 export function setupDialog({ fans, places, raw, onSave }) {
   const dialog = $('setup');
   const fields = $('setup-fields');
+  const windows = windowEditor(redraw, collect);
+  const sun = sunEditor(places, redraw);
   const editors = [
     plainEditor('Room, cm', [['size.width', 'Width'], ['size.length', 'Length'], ['size.height', 'Ceiling height']]),
     plainEditor('Door, cm along its wall from the left or top', [['door.wall', 'Wall', WALLS], ['door.from', 'From'], ['door.to', 'To'], ['door.hinge', 'Hinge at', ['from', 'to']]]),
-    windowEditor(redraw, collect),
+    windows,
     plainEditor('Wall socket for the desk', [['socket.wall', 'Wall', ['none', ...WALLS]], ['socket.at', 'At']]),
     fanEditor(fans, redraw),
     plainEditor('Where the fan hangs, cm', [['fan.x', 'From left wall'], ['fan.z', 'From top wall'], ['fan.bladeHeight', 'Blades above floor']]),
-    sunEditor(places, redraw),
+    sun,
   ]; // prettier-ignore
   fields.append(...editors.map(e => e.element));
   fields.addEventListener('input', redraw);
@@ -58,6 +60,10 @@ export function setupDialog({ fans, places, raw, onSave }) {
   $('open-setup').onclick = () => {
     fill(raw);
     dialog.showModal();
+  };
+  $('sun-setup').onclick = () => {
+    $('open-setup').click();
+    (raw.windows?.length ? sun : windows).element.scrollIntoView();
   };
   $('setup-save').onclick = event => {
     const room = collect();

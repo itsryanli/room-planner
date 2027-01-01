@@ -14,6 +14,7 @@ import {
   zoneOffset,
 } from '../src/sun.js';
 import { sunOf } from '../src/setup/sun.js';
+import { clock, closest, duration } from '../src/sunpanel.js';
 import { example, fans, places } from './helpers.js';
 
 const london = { lat: 51.5, lon: -0.1, timeZone: 'Europe/London' };
@@ -66,6 +67,21 @@ describe('where the sun is', () => {
     expect(zoneOffset(new Date(), undefined)).toBeUndefined(); // not the zone of this computer
     expect(firstHour({ ...sydney, timeZone: 'Mars/Crater' })).toBe(firstHour(noZone));
     expect(firstHour(noZone)).toBe(firstHour({ ...noZone, timeZone })); // Sydney keeps standard time in June
+  });
+});
+
+describe('times on screen', () => {
+  it('are short', () => {
+    expect([9, 15.5, 7 + 10 / 60].map(clock)).toEqual(['9:00', '15:30', '7:10']);
+    expect([12.9999999, 24, -5 / 60].map(clock)).toEqual(['13:00', '0:00', '23:55']);
+    expect([0, 0.5, 2, 1.5].map(duration)).toEqual(['none', '30 min', '2 h', '1 h 30 min']);
+  });
+  it('stay the same in another month', () => {
+    const july = sunMoments({ ...london, topBearing: 0 }, 7, { year: 2027 });
+    const december = sunMoments({ ...london, topBearing: 0 }, 12, { year: 2027 });
+    expect(clock(july[closest(july, 17.5)].hour)).toBe('17:30');
+    expect(clock(december[closest(december, 17.5)].hour)).toBe('15:50'); // the last light of the day
+    expect(closest([], 17.5)).toBe(0);
   });
 });
 

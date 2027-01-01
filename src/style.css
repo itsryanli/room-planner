@@ -124,12 +124,15 @@ header p {
   margin-top: 4px;
 }
 
-#stage {
-  position: relative;
-  aspect-ratio: 1 / 1.08;
+#stage,
+#sun {
   width: min(100%, calc((100vh - 170px) / 1.08));
   min-width: min(100%, 520px);
   margin: auto;
+}
+#stage {
+  position: relative;
+  aspect-ratio: 1 / 1.08;
   background: var(--deep);
   overflow: hidden;
   user-select: none;
@@ -170,17 +173,22 @@ header p {
   font-size: 14px;
 }
 .on-stage {
-  position: absolute;
-  top: 10px;
   background: #1c100bd9;
   color: #fff;
   padding: 6px 12px;
+}
+.left,
+.right {
+  position: absolute;
+  top: 10px;
 }
 .left {
   left: 10px;
 }
 .right {
   right: 10px;
+  display: flex;
+  gap: 6px;
 }
 #loading {
   position: absolute;
@@ -222,6 +230,23 @@ header p {
   padding: 14px 16px;
   display: grid;
   gap: 10px;
+}
+#sun {
+  border-radius: 0 0 14px 14px;
+}
+#sun-missing {
+  justify-items: start;
+}
+#sun-at {
+  flex: 1 1 260px;
+}
+#sun-at input {
+  flex: 1;
+  padding: 0;
+  accent-color: #ffbe28;
+}
+#sun-clock {
+  min-width: 3em;
 }
 .speed {
   display: grid;
@@ -399,8 +424,12 @@ a {
   #setup-plan text {
     font-size: 27px;
   }
-  #stage {
+  #stage,
+  #sun {
     width: 100%;
+    border-radius: 0;
+  }
+  #stage {
     aspect-ratio: 1 / 1.13;
   }
   #panel {

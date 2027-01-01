@@ -9,6 +9,7 @@ This is a bare skeleton. Clone it, put in your own room and run the simulation y
 - Drag furniture around. It tells you what doesn't fit: a blocked door, drawers that can't open, a bed you can't get to.
 - Tap a piece to see its best spots, or press **Find the best layout** to rearrange everything for sleep, the desk or the whole room.
 - The airflow is a live 3D simulation. It updates within seconds of every move.
+- Say which way one wall faces to see when the sun comes in, and how many hours it shines on the pillow or the desk.
 
 ## Run it
 
