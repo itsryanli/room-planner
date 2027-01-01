@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { withKeys } from '../src/pieces.js';
+import { startingOptions, withKeys } from '../src/pieces.js';
 import { PRIORITIES, airScore } from '../src/priorities.js';
-import { example, setup } from './helpers.js';
+import { example, options, setup } from './helpers.js';
 
 const { furniture, rules } = setup();
 
@@ -62,6 +62,27 @@ describe('several pieces of one kind', () => {
     expect(front).toMatchObject({ ok: false, text: 'Wardrobe: something blocks the wardrobe doors' });
   });
 
+  it('lets low furniture stand under a window, but not tall furniture', () => {
+    const chest = { id: 'chest-of-drawers', x: 317.5, z: 95, rot: 3 };
+    const window = l => rules.check(l).checks.find(c => c.key === 'window').ok;
+    expect(window([chest])).toBe(true);
+    expect(window([{ ...chest, h: 120 }])).toBe(false);
+  });
+
+  it('wants a headboard at a wall, and the bedside table by the pillow', () => {
+    const failed = (rot, z) =>
+      rules
+        .check([
+          { id: 'plain-bed', x: 170, z: 103, rot },
+          { id: 'bedside-table', x: 243, z, rot: 0 },
+        ])
+        .checks.filter(c => !c.ok)
+        .map(c => c.text);
+    expect(failed(2, 30)).toEqual([]);
+    expect(failed(2, 180)).toEqual(['The bedside table is away from the pillow']);
+    expect(failed(0, 180)).toEqual(['The bed should stand with its headboard to a wall']);
+  });
+
   it('scores two beds by their average', () => {
     const { weights } = PRIORITIES.all;
     const two = { pillow: 0.5, bed: 1, chair: 2, 'pillow@bed-2': 1.5, 'bed@bed-2': 1 };
@@ -72,5 +93,21 @@ describe('several pieces of one kind', () => {
     const size = { width: 500, length: 500, height: 285 };
     const big = setup({ ...example, size, fan: { ...example.fan, x: 250, z: 250 } });
     expect(big.rules.check(big.layoutFor(['desk', 'desk'], { tries: 1 })).overlaps).toEqual([]);
+  });
+});
+
+describe('starting options', () => {
+  it('puts the room’s own layouts first and names them', () => {
+    const pieces = [{ id: 'bed', x: 100, z: 110, rot: 0 }];
+    const all = startingOptions(options, { guests: { name: 'With guests', pieces }, 'hot-days': pieces });
+    expect(Object.keys(all)).toEqual(['guests', 'hot-days', ...Object.keys(options)]);
+    expect([all.guests.name, all['hot-days'].name]).toEqual(['With guests', 'Hot days']);
+    expect(all.guests.layout[0].key).toBe('bed');
+  });
+
+  it('opens the example room with a layout that fits', () => {
+    const { name, layout } = startingOptions(options, example.layouts)['bedroom-desk'];
+    expect(name).toBe('Bedroom with desk');
+    expect(rules.check(layout)).toMatchObject({ ok: true });
   });
 });

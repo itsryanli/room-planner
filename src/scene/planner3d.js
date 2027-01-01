@@ -11,7 +11,7 @@ import { buildShell } from './shell.js';
 
 /** Which texture each furniture material uses. Everything else is a plain colour. */
 const TEXTURE_OF = {
-  bed: 'bed', oak: 'oak', rubber: 'mat', linen: 'linen', duvet: 'linen', rust: 'linen', curtain: 'linen', foam: 'linen',
+  bed: 'bed', oak: 'oak', linen: 'linen', duvet: 'linen', rust: 'linen', curtain: 'linen', foam: 'linen',
 }; // prettier-ignore
 const TOP_FOV = 24;
 const BUTTON_BAR = 56; // px kept clear above the room in the top view
@@ -74,7 +74,7 @@ export async function createPlanner({
   });
 
   // ---------------------------------------------------------------- files
-  const names = ['tile', 'bed', 'oak', 'linen', 'mat'];
+  const names = ['tile', 'bed', 'oak', 'linen'];
   const count = names.length + (room.models ? 4 : 3);
   let loaded = 0;
   const track = promise => promise.then(v => (onProgress(++loaded / count), v));

@@ -28,6 +28,7 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/app.js` | State, undo, saving, panel, worker messages |
 | `src/setup.js` | The "Set up your room" form |
 | `src/room.js` | Validates a room file and derives shapes from it (`prepareRoom`) |
+| `src/pieces.js` | Which piece is which: keys for several of one kind, and the starting layouts |
 | `src/furniture.js` | Which furniture a room knows (`catalogFor`), footprints, zones, boxes and probes. All geometry is here. |
 | `src/rules.js` | What fits: overlaps, doors, drawers, walkways, fan clearance |
 | `src/search.js` | Simulated annealing, best spots for one piece, starting layouts |
@@ -41,13 +42,13 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. |
 | `public/rooms/` | Room files. See `docs/ROOM_FORMAT.md`. |
 
-`src/furniture.js`, `room.js`, `rules.js`, `search.js` and most of `src/air/` don't touch the DOM. Keep it that way: tests and the worker import them.
+`src/pieces.js`, `furniture.js`, `room.js`, `rules.js`, `search.js` and most of `src/air/` don't touch the DOM. Keep it that way: tests and the worker import them.
 
 ## Conventions
 
 - **Centimetres** in data, layouts and rules. **Metres** inside three.js and the solver. Convert at the edge of the module.
 - x runs left to right, z from the top wall to the bottom wall, y up.
-- A piece is `{ id, x, z, rot, w?, d? }`: the middle of its footprint and quarter turns counter-clockwise from above.
+- A piece is `{ id, key, x, z, rot, name?, w?, d?, h? }`: the middle of its footprint and quarter turns counter-clockwise from above. `id` is the kind, such as `wardrobe`. `key` tells two wardrobes apart, so look pieces up by `keyOf(p)`, never by `id`.
 - Rectangles are `[x0, x1, z0, z1]`. Boxes are `[x0, x1, y0, y1, z0, z1, drag?]`.
 - Nothing about a particular room, fan or piece belongs in code. It goes in the JSON files.
 - This is a bare skeleton for anyone to clone. What only one person needs goes in that person's room file, under `furniture`, `goals` and `models`, not in `public/data/`.

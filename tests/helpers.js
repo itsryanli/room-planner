@@ -13,6 +13,13 @@ export const example = json('public/rooms/example.json');
 export const wasm = () =>
   new WebAssembly.Module(readFileSync(new URL('../src/air/lbm.wasm', import.meta.url)));
 
+const storage = ['wardrobe', 'drawer-tower', 'ladder-shelf', 'bookcase'];
+/** Fuller rooms than the ones the app offers to start from. */
+export const sets = {
+  'six pieces': ['bed', 'desk', ...storage],
+  'eight pieces': ['bed', 'desk', ...storage, 'armchair', 'chest-of-drawers'],
+};
+
 /** A room quite unlike the example: wide, door on the left, window at the top. */
 export const wideRoom = {
   name: 'Wide test room',

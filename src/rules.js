@@ -186,6 +186,12 @@ export function createRules(room, furniture) {
           const dz = Math.max(feet[i][2] - fan.z, 0, fan.z - feet[i][3]);
           ok &&= Math.hypot(dx, dz) > fan.sweep / 2 + rule.fanClearance;
         }
+        if (rule.nearProbe) {
+          const spots = furniture.probes(layout).filter(q => q.kind === rule.nearProbe);
+          if (!spots.length) continue;
+          const reach = grow(feet[i], rule.within);
+          ok &&= spots.some(({ box }) => overlaps(reach, [box[0], box[1], box[4], box[5]], 0));
+        }
         if (rule.nearSocket) {
           if (!room.socket) continue;
           const at = stripAt(room.size, room.socket.wall, room.socket.at, room.socket.at, 1);
@@ -203,7 +209,7 @@ export function createRules(room, furniture) {
             key: 'back',
             id: keyOf(p),
             ok: false,
-            text: `${the(p)} should stand with its back to a wall`,
+            text: `${the(p)} should stand with its ${item(p.id).backName ?? 'back'} to a wall`,
           });
       }
     });

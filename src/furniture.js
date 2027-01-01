@@ -1,8 +1,8 @@
 // Furniture geometry in plan view. Everything here is in centimetres.
 //
 // Room axes: x runs left to right, z runs from the top wall (z = 0) to the bottom wall, y is up.
-// A placed piece is { id, x, z, rot, w?, d? }: x and z are the centre of its footprint, rot counts quarter
-// turns counter-clockwise seen from above, and w/d override the catalogue size.
+// A placed piece is { id, key, x, z, rot, name?, w?, d?, h? }: x and z are the centre of its footprint, rot
+// counts quarter turns counter-clockwise seen from above, and w/d/h override the catalogue size.
 // Boxes are [x0, x1, y0, y1, z0, z1, drag?] and rectangles are [x0, x1, z0, z1].
 import { keyOf } from './pieces.js';
 

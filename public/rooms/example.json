@@ -21,5 +21,14 @@
     [255, 80],
     [85, 270],
     [255, 270]
-  ]
+  ],
+  "layouts": {
+    "bedroom-desk": [
+      { "id": "plain-bed", "x": 102.5, "z": 166, "rot": 3 },
+      { "id": "bedside-table", "x": 22.5, "z": 95.5, "rot": 0 },
+      { "id": "wardrobe", "x": 317, "z": 304.5, "rot": 0 },
+      { "id": "desk", "x": 170, "z": 320, "rot": 0 },
+      { "id": "bookcase", "x": 40, "z": 14, "rot": 3 }
+    ]
+  }
 }

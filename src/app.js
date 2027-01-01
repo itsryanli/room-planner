@@ -2,7 +2,7 @@
 import { createEstimate, loadBaseline, saveBaseline } from './air/baseline.js';
 import { createGrid } from './air/grid.js';
 import AirWorker from './air/worker.js?worker';
-import { keyOf, withKeys } from './pieces.js';
+import { keyOf, startingOptions, withKeys } from './pieces.js';
 import { AIR_WEIGHT, PRIORITIES, airScore } from './priorities.js';
 import { createRules } from './rules.js';
 import { createPlanner } from './scene/planner3d.js';
@@ -14,7 +14,8 @@ const samePlaces = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const nextPaint = () => new Promise(resolve => setTimeout(resolve, 20));
 const FULL_BAR = 2.2; // m/s
 
-export async function startApp({ room, options, furniture, base }) {
+export async function startApp({ room, options: presets, furniture, base }) {
+  const options = startingOptions(presets, room.layouts);
   const { catalog, item, sizeOf, footprint } = furniture;
   const rules = createRules(room, furniture);
   const { search, bestSpots, layoutFor } = createSearch(room, furniture, rules);
@@ -46,7 +47,7 @@ export async function startApp({ room, options, furniture, base }) {
   // ---------------------------------------------------------------- starting layouts
   /** A layout for an option: the one in the room file, or a searched one. */
   function startingLayout(id) {
-    if (room.layouts[id]) return withKeys(room.layouts[id]);
+    if (options[id].layout) return copy(options[id].layout);
     if (!generated[id] || (baseline && !generated[id].withAir)) {
       const value = baseline ? l => AIR_WEIGHT * airFor('all', estimate(l)) : undefined;
       generated[id] = { layout: layoutFor(options[id].items, { value }), withAir: !!baseline };
@@ -86,10 +87,7 @@ export async function startApp({ room, options, furniture, base }) {
 
   // ---------------------------------------------------------------- airflow
   let worker = null;
-  const untouched = () => {
-    const start = room.layouts[option] ? withKeys(room.layouts[option]) : generated[option]?.layout;
-    return samePlaces(layout, start);
-  };
+  const untouched = () => samePlaces(layout, options[option].layout ?? generated[option]?.layout);
   function simulate() {
     progress = 0;
     speeds = estimate(layout);

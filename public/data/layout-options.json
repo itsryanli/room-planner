@@ -1,62 +1,14 @@
 {
-  "gym": {
-    "name": "With gym",
-    "items": [
-      "bed",
-      "desk",
-      "wardrobe",
-      "drawer-tower",
-      "ladder-shelf",
-      "bookcase",
-      "pullup-tower",
-      "bench"
-    ]
+  "bedroom-desk": {
+    "name": "Bedroom with desk",
+    "items": ["plain-bed", "bedside-table", "wardrobe", "desk", "bookcase"]
   },
-  "no-drill": {
-    "name": "No-drill gym",
-    "items": [
-      "bed",
-      "desk",
-      "wardrobe",
-      "drawer-tower",
-      "ladder-shelf",
-      "pullup-tower",
-      "bench"
-    ]
+  "bedroom": {
+    "name": "Bedroom",
+    "items": ["plain-bed", "bedside-table", "wardrobe", "chest-of-drawers"]
   },
-  "open": {
-    "name": "No gym",
-    "items": [
-      "bed",
-      "desk",
-      "wardrobe",
-      "drawer-tower",
-      "ladder-shelf",
-      "bookcase"
-    ]
-  },
-  "rig": {
-    "name": "Sim rig",
-    "items": [
-      "bed",
-      "desk",
-      "wardrobe",
-      "drawer-tower",
-      "ladder-shelf",
-      "sim-rig"
-    ]
-  },
-  "gym-rig": {
-    "name": "Gym + sim rig",
-    "items": [
-      "bed",
-      "desk",
-      "wardrobe",
-      "drawer-tower",
-      "ladder-shelf",
-      "pullup-tower",
-      "bench",
-      "sim-rig"
-    ]
+  "two-beds": {
+    "name": "Two beds",
+    "items": ["plain-bed", "plain-bed", "bedside-table", "wardrobe"]
   }
 }

@@ -7,22 +7,27 @@ That file is for furniture many people have. Put a piece that only you have unde
 | Field | Meaning |
 | --- | --- |
 | `name` | Shown on screen. Used in sentences as "The wardrobe". |
+| `group` | The heading it is listed under when adding furniture. |
 | `size` | `w` along x, `d` along z, `h` high. The footprint is `w` × `d`. |
 | `solid` | Boxes that stop air. |
 | `porous` | Boxes that slow air, such as slats or open shelves. A seventh number sets how strongly, from 0 to 1. |
 | `probes` | Where a person sits or lies, by key. Each has a `label`, a `box` to measure the air in, and an optional `estimate` `[a, b]` for the instant guess. It only counts towards the best layout if a goal gives its key a weight: in `src/priorities.js`, or under `goals` in a room file. |
 | `checks` | Rules, see below. |
-| `back` | The side that has to stand against a wall: `x-`, `x+`, `z-` or `z+`. |
+| `back` | The side that has to stand against a wall: `x-`, `x+`, `z-` or `z+`. `backName` is what to call it, such as `headboard`. |
 | `occupies` | Extra floor that belongs to the piece, such as the desk's chair. |
-| `required` | Can't be taken out. |
 | `anchored` | The search leaves it where it is. |
-| `movable` | Easy to move aside, so doors and drawers may be blocked by it (the bench). |
-| `tall` | Shouldn't stand in front of a window. |
+| `movable` | Easy to move aside, such as a stool, so doors and drawers may be blocked by it. |
+| `tall` | Shouldn't stand in front of a window whose bottom edge is lower than the piece. |
 | `drill` | Has to be fixed to the wall. |
-| `resizable` | `false` hides the size boxes. Leave it off otherwise. |
+| `fixedHeight` | `true` hides the height box, for pieces that people sit or lie on. |
+| `model` | The 3D model to use, if it isn't the one named after the id. |
 | `shadow` | Its cell in the picture with the floor shadows, see below. |
 | `slide` | A part that slides out, such as the guest trundle. |
 | `hint`, `note` | Text shown when the piece is selected, or whenever it is in the room. |
+
+A room can hold several pieces of one kind, each with its own width, depth and height. Boxes stretch with all three. Probes and zones stretch with the width and depth only.
+
+`bed` has a pull-out guest bed under it. `plain-bed` is the same bed without one.
 
 ## Checks
 
@@ -34,6 +39,7 @@ Each check has a `key`, a `weight` (how much the search dislikes breaking it), a
 | `reachAround` | You can walk to within this many cm of the piece. |
 | `fanClearance` | The piece is at least this many cm from the fan's blades, seen from above. |
 | `nearSocket` | The piece is within this many cm of the wall socket. |
+| `nearProbe` | A probe of this kind, on any piece, is `within` this many cm. Skipped if there is none in the room. |
 
 ## 3D models
 

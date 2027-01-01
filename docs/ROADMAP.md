@@ -34,11 +34,11 @@ Only a few are listed, and `generic-48` is a placeholder. Air delivery and air v
 
 ## 4. Tight layouts
 
-"Gym + sim rig" in a small room usually starts with one thing that doesn't fit. In a test, 3 of 15 starting layouts were clean in the example room and none in a wider, shorter one. The other options were clean 12 to 15 times out of 15. More tries help, but they block the page, so move the search into the worker first.
+A small room with nine pieces often starts with one thing that doesn't fit. In a test, 10 of 15 starting layouts were clean in the example room and 6 of 15 in a wider, shorter one. With eight pieces it was 14 or 15 out of 15. More tries help, but they block the page, so move the search into the worker first.
 
 ## 5. Views from the original
 
-- **Light levels** at the desk, pillow and bench from the ceiling lamps.
+- **Light levels** at the desk and the pillow from the ceiling lamps.
 - **Sunlight** through the window by month and hour, given a compass direction for one wall.
 - **Colour schemes.** `SCHEMES` in `src/room.js` and `setColors()` in the 3D view exist, but nothing in the page uses them yet.
 - **Walk through** at eye height.

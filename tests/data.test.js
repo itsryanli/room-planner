@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { validateRoom } from '../src/room.js';
 import { catalog, example, fans, options } from './helpers.js';
@@ -14,7 +14,9 @@ describe('data files', () => {
     for (const check of f.checks || []) {
       expect(check.key && check.ok && check.bad).toBeTruthy();
       expect(check.weight).toBeGreaterThan(0);
-      expect(check.zones || check.reachAround || check.fanClearance || check.nearSocket).toBeTruthy();
+      expect(
+        check.zones || check.reachAround || check.fanClearance || check.nearSocket || check.nearProbe,
+      ).toBeTruthy();
     }
   });
 
@@ -25,12 +27,20 @@ describe('data files', () => {
     if (!fan.estimate) expect(fan.source).toMatch(/^https:/);
   });
 
-  it('layout options only use known furniture and always hold the required pieces', () => {
-    const required = Object.keys(catalog).filter(id => catalog[id].required);
-    for (const { items } of Object.values(options)) {
+  it('every piece has a group, and the starting layouts only use pieces from the list', () => {
+    for (const f of Object.values(catalog)) expect(f.group).toBeTruthy();
+    for (const { items } of Object.values(options))
       for (const id of items) expect(catalog).toHaveProperty(id);
-      expect(items).toEqual(expect.arrayContaining(required));
-    }
+  });
+
+  it('the 3D file holds nothing that the furniture list doesn’t use', () => {
+    const file = readFileSync(new URL('../public/models/furniture.glb', import.meta.url));
+    const { nodes, meshes, accessors } = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)));
+    const models = Object.entries(catalog).flatMap(([id, f]) => [f.model ?? id, f.slide?.node]);
+    for (const { name } of nodes) expect(models).toContain(name);
+    const parts = meshes.flatMap(m => m.primitives);
+    const used = new Set(parts.flatMap(p => [p.indices, ...Object.values(p.attributes)]));
+    expect(used.size).toBe(accessors.length);
   });
 
   it('the example room is valid', () => expect(validateRoom(example)).toEqual([]));

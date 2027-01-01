@@ -30,12 +30,24 @@ Draw the room as seen from above. `x` runs from the left wall to the right wall.
 | `furniture` | no | Furniture that only you have. See below. |
 | `goals` | no | Your own choices for **Find the best layout for**, written like the ones in `src/priorities.js`. One with the same id replaces the general one. |
 | `models` | no | A `.glb` file with 3D models for your own furniture, such as `rooms/local/my-room.glb`. |
-| `layouts` | no | Ready-made layouts by option id (see `public/data/layout-options.json`). Missing ones are worked out when opened. |
+| `layouts` | no | Your own ready-made layouts by id. They are listed first, before the general ones in `public/data/layout-options.json`. One with the same id replaces the general one. |
 
-A layout is a list of pieces. `x` and `z` are the middle of the piece. `rot` is the number of quarter turns counter-clockwise, seen from above. `w` and `d` override the size in the catalogue.
+A layout is a list of pieces, or `{ "name": "Guests", "pieces": [...] }` to choose what its button says. For each piece:
+
+- `id` is its kind, from `public/data/furniture.json` or from `furniture` in this file. Use the same one again for a second wardrobe.
+- `x` and `z` are the middle of the piece. `rot` is the number of quarter turns counter-clockwise, seen from above.
+- `w`, `d` and `h` override the size in the catalogue, and `name` what it is called.
 
 ```json
-{ "gym": [{ "id": "bed", "x": 173, "z": 102.5, "rot": 0 }, { "id": "bookcase", "x": 14, "z": 148, "rot": 0, "w": 28, "d": 40 }] }
+{
+  "guests": {
+    "name": "Guests",
+    "pieces": [
+      { "id": "plain-bed", "x": 102.5, "z": 166, "rot": 3 },
+      { "id": "bookcase", "x": 14, "z": 40, "rot": 0, "h": 120, "name": "Low bookcase" }
+    ]
+  }
+}
 ```
 
 ## Furniture that only you have

@@ -2,8 +2,10 @@
 
 Arrange furniture in your own bedroom and see where the ceiling fan's air goes. Everything runs in the browser, on a phone or a computer. Nothing is uploaded.
 
+This is a bare skeleton. Clone it, put in your own room and run the simulation yourself.
+
 - Type in your room: size, door, window, wall socket and fan.
-- Drag furniture around. It tells you what doesn't fit: a blocked door, drawers that can't open, a pull-up bar too close to the fan.
+- Drag furniture around. It tells you what doesn't fit: a blocked door, drawers that can't open, a bed you can't get to.
 - Tap a piece to see its best spots, or press **Find the best layout** to rearrange everything for sleep, the desk or the whole room.
 - The airflow is a live 3D simulation. It updates within seconds of every move.
 
@@ -12,11 +14,17 @@ Arrange furniture in your own bedroom and see where the ceiling fan's air goes. 
 You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```sh
+git clone https://github.com/itsryanli/room-planner.git
+cd room-planner
 npm install
 npm run dev
 ```
 
-Open the address it prints and press **Set up your room**.
+Open the address it prints. You see an example room. To make it yours:
+
+1. Press **Set up your room** and type in the size, the door, the window and the fan.
+2. Move the furniture to where yours stands. Take out what you don't have.
+3. Watch the air. It is simulated again after every change.
 
 | Command | What it does |
 | --- | --- |

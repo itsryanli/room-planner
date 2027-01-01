@@ -19,3 +19,15 @@ export function withKeys(layout) {
     return { ...p, key };
   });
 }
+
+/** What "Start from" offers: the room's own layouts first, then the general ones it doesn't replace. */
+export function startingOptions(presets, layouts = {}) {
+  const options = {};
+  for (const [id, saved] of Object.entries(layouts)) {
+    const { name, pieces } = Array.isArray(saved) ? { pieces: saved } : saved;
+    const fallback = id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
+    options[id] = { name: name ?? presets[id]?.name ?? fallback, items: pieces, layout: withKeys(pieces) };
+  }
+  for (const [id, preset] of Object.entries(presets)) options[id] ??= preset;
+  return options;
+}
