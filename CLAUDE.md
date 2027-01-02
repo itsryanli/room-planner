@@ -40,10 +40,11 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 | `src/air/baseline.js` | Empty-room airflow: seed, speed scale and instant estimate |
 | `src/air/worker.js` | Runs the solver off the main thread. Messages are documented at the top. |
 | `src/sunpanel.js` | The "Direct sun" part under the plan |
-| `src/photopanel.js` | The "Photos of your room" part of the panel. Works out the cameras again whenever a mark changes. |
+| `src/photopanel.js` | The "Photos of your room" part of the panel. Works out the cameras again whenever a mark changes, and tells `compare.js` which photos fit. |
+| `src/compare.js` | The before and after slider: a photo over the 3D view, cut off at a line. `app.js` gives it the function that turns the view. |
 | `src/photo/` | Photos of the real room. `load.js` makes one ready to keep, `store.js` keeps them in this browser (IndexedDB), `landmarks.js` lists what can be marked in one, `camera.js` works out where it was taken from and `worker.js` runs that off the main thread. |
 | `src/photo/marking.js` | The screen for marking a photo. `guide.js` decides what to ask for and what to say, `aim.js` turns a finger into an exact spot, `sketch.js` draws the room the way a photo shows it. |
-| `src/scene/` | three.js: `shell.js` builds the room, `airview.js` draws the air, `sunview.js` lets the sun in, `planner3d.js` handles furniture and dragging |
+| `src/scene/` | three.js: `shell.js` builds the room, `airview.js` draws the air, `sunview.js` lets the sun in, `photoview.js` gives the camera the place and the lens of a photo, `planner3d.js` handles furniture and dragging |
 | `solver/lbm.c` | D3Q19 lattice Boltzmann solver, no libc |
 | `public/data/` | Furniture, fans, layout options. See `docs/FURNITURE.md`. `places.json` has a rough place for each time zone and is made by `scripts/build-places.mjs`. |
 | `public/rooms/` | Room files. See `docs/ROOM_FORMAT.md`. |
@@ -75,6 +76,8 @@ In the dev server `window.planner` exposes `state`, `rules`, `search`, `view`, `
 - **Everything waits for the 3D view.** With the air on it draws all the time, and on a slow machine one frame can take longer than reading a whole photo. So it rests while it is scrolled out of sight, and `app.js` stops it while a photo is open. Another screen on top of it should do the same.
 - **A wrong tap pulls the camera along**, so the marks around it look just as bad. That is why `photo/camera.js` leaves out each one in turn to see what gets better. Blaming whatever is more than some px off hits right marks most of the time.
 - **Four walls look the same from the opposite corner.** Without a door or window among the marks, a photo fits just as well the other way round, and only the drawing that was picked tells. Then `adviceOn()` asks for a look at the lines. Don't call such a photo right only because it fits.
+- **The stage takes the shape of the photo**, from `--ratio`. With a fixed shape, as from a media query, the photo and the 3D view are both stretched. Then they still line up, so a check of that doesn't notice.
+- **Furniture can stand where a photo was taken.** With the wardrobe there, nothing else could be seen. So the 3D view leaves out what `furniture.hiding()` names, and the page says so. Photos can also come from the doorway, a bit outside the room. Then `shell.js` takes the door away.
 - **Defaults are not measurements.** `prepareRoom()` fills in lamps and a door is drawn 205 cm high. `landmarksOf()` takes the room file itself, so nobody is asked to mark a lamp that isn't there.
 - **Git ignores any folder called `photos`**, also inside `src/`, and says nothing. Hence `src/photo/`.
 - Solver limits: 131,072 cells and 120 cells along x (`MAXN`, `MAXNX` in `lbm.c`). `createGrid` uses bigger cells in big rooms to stay under them.

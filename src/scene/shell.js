@@ -162,7 +162,7 @@ export function buildShell(room, textures) {
     group.add(mesh);
   }
 
-  // the ceiling is there in daylight only, and it faces down, so it can't be seen from above
+  // the ceiling is there in daylight and for photos. It faces down, so it can't be seen from above.
   const ceilingGeometry = new THREE.PlaneGeometry(w * M, d * M).rotateX(Math.PI / 2);
   ceilingGeometry.setAttribute('uv1', ceilingGeometry.attributes.uv.clone());
   const ceiling = new THREE.Mesh(
@@ -192,13 +192,13 @@ export function buildShell(room, textures) {
     return box([x0, x1, y0, y1, z0, z1], material);
   };
 
-  // the door stands open against its hinge side
+  // the door stands open against its hinge side, with a dark hallway behind it
   const wood = lit('#5a2c1b', ambient, { roughness: 0.45 });
   const leaf = door.to - door.from;
   const hinge = door.hinge === 'to' ? door.to : door.from;
-  const swing = stripAt(room.size, door.wall, hinge - 2, hinge + 2, leaf);
-  box([swing[0], swing[1], 1, doorHead - 1, swing[2], swing[3]], wood);
-  onWall(door.wall, door.from, door.to, 0, doorHead, -1, lit('#17100d', ambient));
+  const openDoor = onWall(door.wall, hinge - 2, hinge + 2, 1, doorHead - 1, leaf, wood);
+  const closedDoor = onWall(door.wall, door.from, door.to, 0, doorHead, 0.5, wood);
+  const hallway = onWall(door.wall, door.from, door.to, 0, doorHead, -1, lit('#17100d', ambient));
   for (const a of [door.from - 5, door.to]) onWall(door.wall, a, a + 5, 0, doorHead + 5, 1.5, wood);
   onWall(door.wall, door.from - 5, door.to + 5, doorHead, doorHead + 5, 1.5, wood);
 
@@ -257,9 +257,18 @@ export function buildShell(room, textures) {
     for (const m of paint.walls || []) m.color.set(walls);
   };
   setColors(room.colors);
+  let eye = null;
+  let daytime = false;
+  const update = () => {
+    ceiling.visible = !!eye || daytime;
+    openDoor.visible = hallway.visible = !eye;
+    closedDoor.visible = !!eye && eye[0] > 0 && eye[0] < w && eye[2] > 0 && eye[2] < d;
+  };
+  update();
   /** Lit by the lamps (null), or by daylight: `level` is how bright it is and `sky` the colour outside. */
   const setDaylight = day => {
-    ceiling.visible = !!day;
+    daytime = !!day;
+    update();
     for (const { material, surface } of surfaces) {
       if (day) surface.day ??= lightMap(surface, daylight);
       material.lightMap = day ? surface.day : surface.lamps;
@@ -267,7 +276,15 @@ export function buildShell(room, textures) {
     }
     glass.emissive.set(day?.sky ?? '#000000');
   };
-  return { group, fan: spinner, setColors, setDaylight };
+  /**
+   * For looking at the room from where a photo was taken, [x, y, z] in cm, or null for the usual views. A photo sees
+   * the ceiling and a closed door. Taken from the doorway, it sees no door.
+   */
+  const setEye = position => {
+    eye = position;
+    update();
+  };
+  return { group, fan: spinner, setColors, setDaylight, setEye };
 }
 
 function outside({ width: w, length: l }, wall, a, b, depth) {

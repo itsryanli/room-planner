@@ -126,15 +126,19 @@ header p {
   margin-top: 4px;
 }
 
+main {
+  --ratio: 0.926; /* of the plan. A photo brings its own. */
+}
 #stage,
+#compare-box,
 #sun {
-  width: min(100%, calc((100vh - 170px) / 1.08));
+  width: min(100%, calc((100vh - 170px) * var(--ratio)));
   min-width: min(100%, 520px);
   margin: auto;
 }
 #stage {
   position: relative;
-  aspect-ratio: 1 / 1.08;
+  aspect-ratio: var(--ratio);
   background: var(--deep);
   overflow: hidden;
   user-select: none;
@@ -159,7 +163,8 @@ header p {
   white-space: nowrap;
   line-height: 1.2;
 }
-#tags span {
+#tags span,
+#compare span {
   background: #1c100bc7;
   color: #fff;
   font-size: 13px;
@@ -186,14 +191,94 @@ header p {
 .right {
   position: absolute;
   top: 10px;
+  display: flex;
+  gap: 6px;
 }
 .left {
   left: 10px;
 }
 .right {
   right: 10px;
-  display: flex;
-  gap: 6px;
+}
+
+/* a photo over the 3D view, up to the line at --at */
+#compare {
+  position: absolute;
+  inset: 0;
+  cursor: ew-resize;
+  touch-action: pan-y pinch-zoom;
+}
+#compare * {
+  pointer-events: none;
+}
+#compare div {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--at)) 0 0);
+}
+#compare img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#compare span {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+}
+#compare div span {
+  right: auto;
+  left: 10px;
+}
+#compare input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+#compare i {
+  position: absolute;
+  inset: 0 auto 0 var(--at);
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 5px #000a;
+}
+#compare i::after {
+  content: '‹ ›';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--chip-ink);
+  box-shadow: 0 0 5px #000a;
+  font:
+    700 22px/40px system-ui,
+    sans-serif;
+  text-align: center;
+}
+#compare input:focus-visible + i::after {
+  outline: 3px solid var(--mark);
+}
+#compare-box button {
+  width: 76px;
+  padding: 0;
+  overflow: hidden;
+}
+#compare-box img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+#compare-box [aria-pressed='true'] {
+  box-shadow: 0 0 0 3px var(--chip);
+}
+.comparing #tip {
+  display: none;
 }
 #loading {
   position: absolute;
@@ -236,6 +321,7 @@ header p {
   display: grid;
   gap: 10px;
 }
+#compare-box,
 #sun {
   border-radius: 0 0 14px 14px;
 }
@@ -687,13 +773,14 @@ a {
   #setup-plan text {
     font-size: 27px;
   }
+  main {
+    --ratio: 0.885;
+  }
   #stage,
+  #compare-box,
   #sun {
     width: 100%;
     border-radius: 0;
-  }
-  #stage {
-    aspect-ratio: 1 / 1.13;
   }
   #panel {
     display: flex;
@@ -704,6 +791,12 @@ a {
   }
   #panel section {
     order: var(--phone);
+  }
+}
+/* four buttons side by side on the smallest phones */
+@media (max-width: 340px) {
+  .on-stage {
+    padding: 6px 8px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

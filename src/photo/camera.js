@@ -282,6 +282,12 @@ export function findCameras(room, photos, focal = 14) {
   return rest.map((camera, j) => camera ?? (isMisfit(together[j]) ? together[j] : alone[j]));
 }
 
+/** How many px something as wide as it is far away takes in a photo. */
+const zoomOf = ({ width, height }, focal) => (focal / FILM) * Math.hypot(width, height);
+
+/** How much of the room a photo shows from top to bottom, in degrees. */
+export const fieldOfView = (photo, focal) => (2 * Math.atan(photo.height / 2 / zoomOf(photo, focal))) / RAD;
+
 /** Turns a camera until it fits the marks, however few. Only good for guessing what else is in the photo. */
 export function guessCamera(room, photo, start) {
   const [numbers] = settle([read(room, photo)], start.focal, [numbersOf(start)], false).cameras;
@@ -295,9 +301,10 @@ export function guessCamera(room, photo, start) {
  * @param {{ width: number, height: number }} photo
  * @param {object} camera from findCameras() or cameraInCorner()
  */
-export function shapeIn({ width, height }, camera, points) {
+export function shapeIn(photo, camera, points) {
   const AHEAD = 5; // cm
-  const zoom = (camera.focal / FILM) * Math.hypot(width, height);
+  const { width, height } = photo;
+  const zoom = zoomOf(photo, camera.focal);
   const seen = points.map(viewFrom(numbersOf(camera)));
   return seen
     .flatMap((a, i) => {

@@ -10,6 +10,7 @@ This is a bare skeleton. Clone it, put in your own room and run the simulation y
 - Tap a piece to see its best spots, or press **Find the best layout** to rearrange everything for sleep, the desk or the whole room.
 - The airflow is a live 3D simulation. It updates within seconds of every move.
 - Say which way one wall faces to see the sun come in, with real shadows, at any time of the day and year. It also counts how many hours the sun reaches the pillow or the desk.
+- Add photos of your room and mark a few corners in them. It then shows your new layout from the same spot, with a slider for before and after. The photos never leave your device.
 
 ## Run it
 
@@ -27,6 +28,7 @@ Open the address it prints. You see an example room. To make it yours:
 1. Press **Set up your room** and type in the size, the door, the windows and the fan.
 2. Press **Add furniture** for each piece you have, type in its measurements and drag it to its place. Take out what you don't have.
 3. Watch the air. It is simulated again after every change.
+4. Press **Add photos** to compare it with your real room. One photo from each corner is best.
 
 | Command | What it does |
 | --- | --- |

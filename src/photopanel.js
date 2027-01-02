@@ -12,8 +12,11 @@ const MAX_PHOTOS = 8;
 const CAPTIONS = { misfit: 'Look again', wrong: 'Look again', rough: 'Mark more', fits: 'Fits' };
 const say = text => ($('photo-status').textContent = text);
 
-/** @param {object | null} room the room file, or null for the example: nobody has photos of that */
-export async function createPhotoPanel(room) {
+/**
+ * @param {object | null} room the room file, or null for the example: nobody has photos of that
+ * @param {object} compare from createCompare(), to show the photos that fit next to the plan
+ */
+export async function createPhotoPanel(room, compare) {
   if (!room) {
     $('photo-tip').textContent = 'Set up your own room first. Then you can add photos of it here.';
     $('add-photos').textContent = 'Set it up';
@@ -33,7 +36,7 @@ export async function createPhotoPanel(room) {
   });
   const keep = ({ url, found, ...photo }) => keepPhoto(photo);
   let photos = (await photosOf(name).catch(() => [])).map(opened);
-  const marking = createMarking(room, () => photos, { changed, remove });
+  const marking = createMarking(room, () => photos, { changed, remove, show: compare.show });
 
   // ---------------------------------------------------------------- where they were taken from
   let worker;
@@ -68,10 +71,11 @@ export async function createPhotoPanel(room) {
 
   // ---------------------------------------------------------------- adding and removing
   function draw() {
+    const states = photos.map(photo => (photo.marks.length ? stateOf(room, photo, photo.found) : ''));
     $('photos').replaceChildren(
       ...photos.map((photo, i) => {
         const button = document.createElement('button');
-        const state = photo.marks.length ? stateOf(room, photo, photo.found) : '';
+        const state = states[i];
         const caption = state ? (CAPTIONS[state] ?? progressOf(photo)) : 'Mark it';
         button.append(
           Object.assign(new Image(), { src: photo.url, alt: `Photo ${i + 1}` }),
@@ -81,6 +85,7 @@ export async function createPhotoPanel(room) {
         return button;
       }),
     );
+    compare.offer(photos.filter((_, i) => states[i] === 'fits'));
     $('photo-marking').hidden = !photos.length;
     $('add-photos').disabled = photos.length >= MAX_PHOTOS;
   }

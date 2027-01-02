@@ -15,7 +15,7 @@ const samePlaces = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const nextPaint = () => new Promise(resolve => setTimeout(resolve, 20));
 const FULL_BAR = 2.2; // m/s
 
-export async function startApp({ room, options: presets, furniture, base }) {
+export async function startApp({ room, options: presets, furniture, base, compare }) {
   const options = startingOptions(presets, room.layouts);
   const { catalog, item, sizeOf, footprint } = furniture;
   const rules = createRules(room, furniture);
@@ -39,6 +39,8 @@ export async function startApp({ room, options: presets, furniture, base }) {
   let estimate = () => ({});
   let slidOut = null; // key of the bed whose pull-out part is out
   let overlay = 'air';
+  let above = true;
+  let eye = null; // where the photo was taken that the room is seen through
   let beforeDrag = null;
   let finding = null;
   const undoStack = [];
@@ -388,12 +390,21 @@ export async function startApp({ room, options: presets, furniture, base }) {
       ),
     );
   }
+  /** A piece that stands where a photo was taken would hide everything, so the 3D view leaves it out. */
+  function drawLeftOut() {
+    const pieces = eye ? furniture.hiding(layout, eye) : [];
+    const names = pieces.map((p, i) => (i ? inSentence(p) : rules.the(p))).join(' and ');
+    const [stand, they] = pieces.length > 1 ? ['stand', 'they are'] : ['stands', 'it is'];
+    $('compare-note').textContent =
+      names && `${names} ${stand} where you took this photo, so ${they} left out.`;
+  }
   function drawAll() {
     if (!offered(goals[priority])) priority = 'all';
     drawSpeeds();
     drawFit();
     drawSelection();
     drawChoices();
+    drawLeftOut();
     sun.setLayout(layout);
   }
 
@@ -404,6 +415,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
       return;
     }
     pushUndo();
+    compare.hide();
     layout = withKeys([...layout, rules.clampInside({ ...spec, x: room.w / 2, z: room.d / 2, rot: 0 })]);
     current = layout.length - 1;
     const score = l => airFor('all', estimate(l));
@@ -422,6 +434,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
   const on = {
     select(i) {
       if (i === current && i >= 0) return;
+      if (i >= 0) compare.hide(); // it can't be moved there
       current = i;
       view.select(i);
       drawSelection();
@@ -572,11 +585,13 @@ export async function startApp({ room, options: presets, furniture, base }) {
     setTimeout(() => ($('copy').textContent = 'Copy measurements'), 1800);
   };
   $('find-best').onclick = findBest;
-  let above = true;
+  const nameToggle = () => ($('toggle-3d').textContent = above && !eye ? 'See it in 3D' : 'From above');
   $('toggle-3d').onclick = () => {
-    above = !above;
-    view.lookFromAbove(above);
-    $('toggle-3d').textContent = above ? 'See it in 3D' : 'From above';
+    const next = !above || !!eye;
+    compare.hide();
+    if (next !== above) view.lookFromAbove(next);
+    above = next;
+    nameToggle();
   };
   /** Draw the air, the sun or neither (null) over the room. */
   function show(name) {
@@ -586,6 +601,19 @@ export async function startApp({ room, options: presets, furniture, base }) {
     for (const key of ['air', 'sun']) $(`show-${key}`).setAttribute('aria-pressed', key === name);
   }
   for (const key of ['air', 'sun']) $(`show-${key}`).onclick = () => show(overlay === key ? null : key);
+  let covered = null; // what was drawn over the room before a photo was
+  /** See the room through a photo, with nothing drawn over it at first. Null goes back to how it was. */
+  function lookThrough(photo) {
+    if (photo) on.select(-1);
+    if (photo && !eye) {
+      covered = overlay;
+      show(null);
+    } else if (!photo && !overlay) show(covered);
+    eye = photo && photo.found.position;
+    view.lookThrough(photo, photo?.found);
+    nameToggle();
+    drawLeftOut();
+  }
 
   // ---------------------------------------------------------------- start
   $('room-name').textContent = room.name || 'Room planner';
@@ -629,6 +657,7 @@ export async function startApp({ room, options: presets, furniture, base }) {
     console.warn(error);
   }
   changed();
+  compare.connect(lookThrough);
 
   if (import.meta.env.DEV)
     window.planner = {

@@ -23,7 +23,16 @@
       <div id="stage">
         <canvas id="view" aria-label="Your room from above. Drag a piece of furniture to move it."></canvas>
         <div id="tags"></div>
-        <button id="toggle-3d" class="on-stage left">See it in 3D</button>
+        <div id="compare" hidden>
+          <span>After</span>
+          <div><img id="before" alt="Your room before" draggable="false" /><span>Before</span></div>
+          <input id="compare-line" type="range" aria-label="How much of the photo to show" />
+          <i></i>
+        </div>
+        <div class="left">
+          <button id="toggle-3d" class="on-stage">See it in 3D</button>
+          <button id="show-photos" class="on-stage" aria-pressed="false" hidden>Photos</button>
+        </div>
         <div class="right" role="group" aria-label="Show on the plan">
           <button id="show-air" class="on-stage" aria-pressed="true">Air</button>
           <button id="show-sun" class="on-stage" aria-pressed="false" hidden>Sun</button>
@@ -32,6 +41,11 @@
           <span>Loading the furniture</span><i><b></b></i>
         </div>
       </div>
+      <section class="box" id="compare-box" hidden>
+        <div class="row" id="compare-photos" role="group" aria-label="Photos that fit"></div>
+        <p>Drag the line across the picture. Pick a layout below to see it here.</p>
+        <p id="compare-note" role="status"></p>
+      </section>
       <section class="box" id="sun" hidden>
         <h3>Direct sun</h3>
         <div class="row">
@@ -134,7 +148,10 @@
             <p id="photo-marking" hidden>
               Press a photo to mark a few corners in it. That tells the planner where you stood.
             </p>
-            <button id="add-photos">Add photos</button>
+            <div class="row">
+              <button id="see-photos" class="main" hidden>See before and after</button>
+              <button id="add-photos">Add photos</button>
+            </div>
             <input type="file" id="photo-files" accept="image/*" multiple hidden />
             <p id="photo-status" role="status"></p>
           </section>
@@ -170,6 +187,7 @@
         <div id="photo-views"></div>
         <div id="photo-do" class="row">
           <button id="photo-next"></button>
+          <button id="photo-show"></button>
           <button id="photo-undo"></button>
           <select id="photo-other" aria-label="Mark something else"></select>
         </div>

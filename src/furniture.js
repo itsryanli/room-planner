@@ -50,6 +50,9 @@ export function catalogFor(room, general) {
   return catalog;
 }
 
+/** Nobody holds a phone closer to furniture than this to take a photo of the room, in cm. */
+const TOO_CLOSE = 30;
+
 /** Geometry helpers bound to a furniture catalogue, from catalogFor(). */
 export function createFurniture(catalog) {
   const item = id => {
@@ -109,6 +112,16 @@ export function createFurniture(catalog) {
       const scale = scaleOf(p);
       return [...solid, ...porous].map(b => placeBox(scaleBox(b, scale), p.x, p.z, p.rot));
     });
+  /** The pieces that stand right where a photo was taken. All that can be seen from there is one of their sides. */
+  const hiding = (layout, [x, y, z]) => {
+    const beyond = (v, from, to) => Math.max(from - v, 0, v - to);
+    return layout.filter(p =>
+      boxes([p]).some(
+        ([x0, x1, y0, y1, z0, z1]) =>
+          Math.hypot(beyond(x, x0, x1), beyond(y, y0, y1), beyond(z, z0, z1)) < TOO_CLOSE,
+      ),
+    );
+  };
   /**
    * Where people sit or lie: [{ id, kind, piece, label, estimate, box }] in room coordinates.
    * The id is the kind (pillow) for the first piece that has one, and kind@piece (pillow@bed-2) for the rest.
@@ -131,5 +144,18 @@ export function createFurniture(catalog) {
       });
     });
   };
-  return { catalog, item, sizeOf, scaleOf, nameOf, halfOf, footprint, zoneRect, backVector, boxes, probes };
+  return {
+    catalog,
+    item,
+    sizeOf,
+    scaleOf,
+    nameOf,
+    halfOf,
+    footprint,
+    zoneRect,
+    backVector,
+    boxes,
+    hiding,
+    probes,
+  };
 }

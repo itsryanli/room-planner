@@ -206,6 +206,13 @@ describe('what it says about a photo', () => {
     expect(Math.abs(up - y)).toBeLessThan(15);
   });
 
+  it('says so when it was outside, in the doorway', () => {
+    const photo = marked(3);
+    const [found] = findCameras(example, [photo]);
+    const text = adviceOn(example, [photo], [{ ...found, position: [60, 140, 391] }], 0);
+    expect(text).toContain('You stood 60 cm from the left wall and 41 cm outside the bottom wall');
+  });
+
   it('asks for a look at the lines if no door or window was marked', () => {
     const photo = marked(3);
     const isOpening = ({ id }) => /^(door|window)/.test(id);

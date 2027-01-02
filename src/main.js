@@ -1,5 +1,6 @@
 // Loads the data files and the room, then starts the app.
 import { startApp } from './app.js';
+import { createCompare } from './compare.js';
 import { catalogFor, createFurniture } from './furniture.js';
 import { createPhotoPanel } from './photopanel.js';
 import { prepareRoom } from './room.js';
@@ -49,6 +50,7 @@ async function boot() {
       location.href = location.pathname;
     },
   });
+  const compare = createCompare();
   let room, catalog;
   const open = file => {
     room = prepareRoom(file, fans);
@@ -56,14 +58,14 @@ async function boot() {
   };
   try {
     open(raw);
-    createPhotoPanel(raw.name === example.name ? null : raw);
+    createPhotoPanel(raw.name === example.name ? null : raw, compare);
   } catch (error) {
     console.warn('This room file has problems, so the example is shown.', error);
     document.getElementById('message').textContent = `${error.message}. Showing the example room instead.`;
     open(example);
-    createPhotoPanel(null);
+    createPhotoPanel(null, compare);
   }
-  await startApp({ room, options, furniture: createFurniture(catalog), base: BASE });
+  await startApp({ room, options, furniture: createFurniture(catalog), base: BASE, compare });
 }
 
 boot().catch(error => {

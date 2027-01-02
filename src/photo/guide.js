@@ -165,8 +165,10 @@ export function adviceOn(room, photos, cameras, j) {
         return 'It fits, but you marked no door or window. If the lines don’t follow them, pick another drawing.';
       const { width, length } = room.size;
       const [x, y, z] = found.position.map(Math.round);
-      const from = (v, size, [near, far]) =>
-        v < size / 2 ? `${v} cm from the ${near} wall` : `${Math.round(size - v)} cm from the ${far} wall`;
+      const from = (v, size, [near, far]) => {
+        const [cm, wall] = v < size / 2 ? [v, near] : [Math.round(size - v), far];
+        return cm < 0 ? `${-cm} cm outside the ${wall} wall` : `${cm} cm from the ${wall} wall`;
+      };
       return `It fits. You stood ${from(x, width, ['left', 'right'])} and ${from(z, length, ['top', 'bottom'])}, and held the phone ${y} cm up, give or take ${Math.ceil(found.within)} cm.`;
     }
   }

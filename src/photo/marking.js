@@ -22,7 +22,7 @@ const HEADINGS = {
  * @param {object} room the room file
  * @param {() => object[]} photos all photos of the room. Each has its camera in `found`: null if the marks don't tell,
  *   undefined if nobody looked yet
- * @param {{ changed(photo): void, remove(photo): void }} on
+ * @param {{ changed(photo): void, remove(photo): void, show(photo): void }} on show() is for the photo next to the plan
  * @returns {{ open(photo): void, update(): void, wait(): void }} wait() says that the cameras are being worked out, and
  *   update() shows them
  */
@@ -141,6 +141,7 @@ export function createMarking(room, photos, on) {
     );
     drawRoom($('photo-sketch'), room, photo, camera(), landmarks[asked]);
     offer('photo-next', marked ? 'Next' : 'Can’t see it', marked ? askNext : skip, marked);
+    offer('photo-show', '');
     offer('photo-undo', marked ? 'Remove mark' : '', unmark);
     $('photo-other').hidden = marked;
     advise();
@@ -160,17 +161,23 @@ export function createMarking(room, photos, on) {
       ? [`Go to ${nameOf(other).toLowerCase()}`, () => open(other)]
       : ['Done', () => dialog.close()];
     const more = ['Mark more', markMore];
+    const show = ['See before and after', showIt];
     const best = {
-      fits: leave,
+      fits: other ? leave : show,
       wrong: ['Fix it', () => ask(photo.marks.find(m => isWrong(m.id))?.id ?? null)],
       misfit: ['Pick another drawing', pickView],
     };
     const use = ['Yes, use it', () => picked(better)];
     const first = waiting ? leave : better ? use : (best[state] ?? more);
     offer('photo-next', ...first, true);
-    offer('photo-undo', ...(first === leave ? more : leave));
+    offer('photo-show', ...(first === leave && state === 'fits' ? show : ['']));
+    offer('photo-undo', ...(first === leave || first === show ? more : leave));
     $('photo-other').hidden = true;
     advise();
+  }
+  function showIt() {
+    dialog.close();
+    on.show(photo);
   }
   function advise() {
     const all = photos();

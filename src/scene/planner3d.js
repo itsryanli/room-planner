@@ -1,4 +1,5 @@
-// The room in 3D: seen from above for arranging, or from the side. Furniture is dragged on the floor.
+// The room in 3D: seen from above for arranging, from the side, or from where a photo was taken. Furniture is dragged
+// on the floor.
 // three.js works in metres; layouts and rectangles stay in centimetres at the edges of this module.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -8,6 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { keyOf } from '../pieces.js';
 import { lookAt, lookFrom } from '../sun.js';
 import { createAirView } from './airview.js';
+import { matchPhoto } from './photoview.js';
 import { buildShell } from './shell.js';
 import { createSunView } from './sunview.js';
 
@@ -20,6 +22,8 @@ const BUTTON_BAR = 56; // px kept clear above the room in the top view
 // Furniture in daylight, compared with the lamps its light map was made for: dimmer, and warm from the walls.
 const DIM = 0.42;
 const TINT = new THREE.Color(1.14, 1, 0.84);
+/** With the sun straight up, the ceiling stops it and only the sky lights the room. */
+const OVERHEAD = [0, 1, 0];
 
 // Baked light only covers diffuse light, so reflections are dimmed where the light map is dark.
 const chunk = THREE.ShaderChunk;
@@ -251,12 +255,14 @@ export async function createPlanner({
     new THREE.MeshBasicMaterial({
       color, opacity, transparent: true, depthTest: !onTop, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
     }); // prettier-ignore
+  const markers = new THREE.Group();
+  scene.add(markers);
   const unit = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const fill = (material, order) => {
     const mesh = new THREE.Mesh(unit, material);
     mesh.renderOrder = order;
     mesh.visible = false;
-    scene.add(mesh);
+    markers.add(mesh);
     return mesh;
   };
   const setFill = (mesh, [x0, x1, z0, z1], y) => {
@@ -299,6 +305,7 @@ export async function createPlanner({
   let layout = [];
   let current = -1;
   let fromAbove = true;
+  let shot = null; // a photo to look through: its size and its camera
   let overlay = 'air'; // or 'sun', or null for the plain room
   let running = false;
   let inSight = true;
@@ -309,6 +316,7 @@ export async function createPlanner({
   let spots = [];
   let drag = null;
   let daylight = null; // { direction, level, sky } once it is known where the sun is
+  const cloudy = sunView.set(OVERHEAD);
   let brightness = 1; // of the furniture, where 1 is under the lamps
   const redraw = () => (framesLeft = 3);
   /** For when furniture or the sun has moved: the shadows are worked out again too. */
@@ -316,11 +324,12 @@ export async function createPlanner({
     renderer.shadowMap.needsUpdate = true;
     redraw();
   };
-  /** Turn on daylight with the sun view, and the lamps without it. */
+  /** Turn on daylight with the sun view, and the lamps without it. Most photos are taken by day, so they get it too. */
   function light() {
-    const day = overlay === 'sun' ? daylight : null;
+    const sunny = overlay === 'sun' && !!daylight;
+    const day = sunny ? daylight : shot && room.windows.length ? cloudy : null;
     brightness = day ? DIM * day.level : 1;
-    sunView.group.visible = !!day;
+    sunView.group.visible = sunny;
     shell.setDaylight(day);
     scene.environmentIntensity = day ? 0.12 : 0.3;
     for (const [m, color, lit, full] of coats) {
@@ -376,9 +385,11 @@ export async function createPlanner({
       fov: (Math.atan(wider * Math.tan((74 * Math.PI) / 360)) * 360) / Math.PI,
     };
   }
-  /** Take the camera to the best place for what is shown. */
+  /** The best place for what is shown. */
+  const bestPose = () => (fromAbove ? topPose() : overlay === 'sun' && daylight ? insidePose() : sidePose());
   function moveCamera() {
-    const to = fromAbove ? topPose() : overlay === 'sun' && daylight ? insidePose() : sidePose();
+    if (shot) return; // it says where to look from
+    const to = bestPose();
     if (calm || !running) setPose(to);
     else
       flight = {
@@ -413,9 +424,10 @@ export async function createPlanner({
       slide.opacity.value = slide.at;
       for (const m of slide.lit) m.lightMapIntensity = Math.PI * (0.35 + 0.65 * slide.at) * brightness;
     }
-    const flatView = fromAbove && !flight;
+    const flatView = fromAbove && !flight && !shot;
     // from above, the near plane cuts away everything from the fan blades up
     camera.near = flatView ? Math.max(0.2, camera.position.y - room.fan.bladeHeight / 100 + 0.045) : 0.2;
+    if (shot) camera.near = 0.03; // a wall can be right beside it
     camera.updateProjectionMatrix();
     shell.fan.visible = !flatView;
     fanRing.visible = flatView && overlay !== 'sun';
@@ -511,9 +523,11 @@ export async function createPlanner({
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    if (fromAbove) setPose(topPose());
+    if (shot) matchPhoto(camera, shot);
+    else if (fromAbove) setPose(topPose());
     camera.updateProjectionMatrix();
     redraw();
+    if (running) draw(); // right now, because a new size leaves the canvas empty
   });
   resizer.observe(canvas);
   // Moving air is drawn all the time. Scrolled out of sight, that only drains the battery and slows the page down.
@@ -600,17 +614,24 @@ export async function createPlanner({
   listen('pointerup', release);
   listen('pointercancel', release);
   const setTouch = () => {
-    controls.enabled = !fromAbove;
+    controls.enabled = !fromAbove && !shot;
     canvas.style.touchAction = fromAbove ? 'pan-y' : 'none';
   };
   setTouch();
   setPose(topPose());
 
+  /** What is in the layout, except for what hides the room from a photo. */
+  function showPieces() {
+    const hiding = shot ? furniture.hiding(layout, shot.position) : [];
+    const shown = new Set(layout.filter(p => !hiding.includes(p)).map(pieceOf));
+    for (const piece of pieces.values()) piece.group.visible = shown.has(piece);
+    recast();
+  }
+
   return {
     /** Show a layout. `jump` places everything at once instead of gliding there. */
     setLayout(next, jump = false) {
       layout = next;
-      const shown = new Set(next.map(pieceOf));
       for (const p of next) {
         const { group, label } = pieceOf(p);
         label.textContent = furniture.nameOf(p);
@@ -618,8 +639,7 @@ export async function createPlanner({
         group.position.set(p.x / 100, 0, p.z / 100);
         group.rotation.y = (p.rot * Math.PI) / 2;
       }
-      for (const piece of pieces.values()) piece.group.visible = shown.has(piece);
-      recast();
+      showPieces();
     },
     select(i) {
       current = i;
@@ -690,6 +710,24 @@ export async function createPlanner({
       moveCamera();
     },
     setColors: colors => (shell.setColors(colors), redraw()),
+    /**
+     * Look at the room from where a photo was taken, or as before with null. The canvas should have the shape of the
+     * photo. Then they line up when one lies on the other.
+     * @param {{ width: number, height: number } | null} photo
+     * @param {object} [found] its camera, from findCameras()
+     */
+    lookThrough(photo, found) {
+      shot = photo && { ...found, width: photo.width, height: photo.height };
+      flight = null;
+      markers.visible = !shot;
+      shell.setEye(shot?.position ?? null);
+      setTouch();
+      light();
+      showPieces();
+      if (shot) return matchPhoto(camera, shot);
+      camera.aspect = canvas.clientWidth / canvas.clientHeight;
+      setPose(bestPose());
+    },
     toScreen: (x, y, z) => toScreen(x / 100, y / 100, z / 100),
     start() {
       if (running || disposed) return;
